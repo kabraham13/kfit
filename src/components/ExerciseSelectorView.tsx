@@ -27,7 +27,7 @@ export const ExerciseSelectorView: React.FC<ExerciseSelectorViewProps> = ({
   const categories = useLiveQuery(() => db.categories.toArray());
   const exercises = useLiveQuery(() => db.exercises.toArray());
   const recentSets = useLiveQuery(() =>
-    db.workoutSets.orderBy('timestamp').reverse().limit(150).toArray()
+    db.workoutSets.orderBy('date').reverse().limit(150).toArray()
   );
 
   // Top 6 most recently logged exercises for 1-tap adding
