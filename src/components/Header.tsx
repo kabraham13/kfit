@@ -55,6 +55,7 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
+    <>
     <header className="sticky top-0 z-30 bg-canvas/95 backdrop-blur-md border-b border-edge">
       <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
         {/* Brand Wordmark */}
@@ -118,15 +119,6 @@ export const Header: React.FC<HeaderProps> = ({
         </button>
       </div>
 
-      {/* Month Calendar Modal */}
-      {isCalendarOpen && (
-        <MonthCalendarModal
-          selectedDate={selectedDate}
-          onSelectDate={(d) => setSelectedDate(d)}
-          onClose={() => setIsCalendarOpen(false)}
-        />
-      )}
-
       {/* Compact Active Rest Timer Bar (hidden when full timer card is already visible in-exercise) */}
       {timerSecondsLeft !== null && !hideTimerBar && (
         <div className="bg-surface border-t border-edge px-4 py-2">
@@ -165,5 +157,15 @@ export const Header: React.FC<HeaderProps> = ({
         </div>
       )}
     </header>
+
+    {/* Month Calendar Modal */}
+    {isCalendarOpen && (
+      <MonthCalendarModal
+        selectedDate={selectedDate}
+        onSelectDate={(d) => setSelectedDate(d)}
+        onClose={() => setIsCalendarOpen(false)}
+      />
+    )}
+    </>
   );
 };

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '../db';
 import { ChevronLeft, ChevronRight, X } from 'lucide-react';
@@ -79,9 +80,15 @@ export const MonthCalendarModal: React.FC<MonthCalendarModalProps> = ({
   });
   const workoutsInMonthCount = monthGrid.filter((cell) => cell && cell.hasWorkout).length;
 
-  return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
-      <div className="bg-surface border border-edge w-full max-w-md rounded-xl p-5 space-y-4">
+  return createPortal(
+    <div
+      onClick={onClose}
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-surface border border-edge w-full max-w-md max-h-[90vh] overflow-y-auto rounded-xl p-5 space-y-4"
+      >
         {/* Header Bar */}
         <div className="flex items-center justify-between border-b border-edge pb-3">
           <div>
@@ -191,6 +198,7 @@ export const MonthCalendarModal: React.FC<MonthCalendarModalProps> = ({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
