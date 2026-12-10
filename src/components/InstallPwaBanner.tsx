@@ -13,7 +13,6 @@ export const InstallPwaBanner: React.FC = () => {
     };
 
     window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
-
     return () => {
       window.removeEventListener('beforeinstallprompt', handleBeforeInstallPrompt);
     };
@@ -32,28 +31,29 @@ export const InstallPwaBanner: React.FC = () => {
   if (!isVisible) return null;
 
   return (
-    <div className="fixed top-16 left-4 right-4 z-50 max-w-md mx-auto bg-gradient-to-r from-brand-600 to-indigo-600 text-white rounded-2xl p-4 shadow-2xl border border-brand-400/40 flex items-center justify-between animate-bounce-short">
-      <div className="flex items-center gap-3">
-        <div className="w-10 h-10 rounded-xl bg-white/20 flex items-center justify-center shrink-0">
-          <Smartphone className="w-6 h-6 text-white" />
+    <div className="fixed top-16 left-4 right-4 z-50 max-w-md mx-auto bg-surface text-zinc-100 rounded-xl p-3.5 border border-brand-500/40 flex items-center justify-between gap-3 animate-fade-in">
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="w-9 h-9 rounded-lg bg-brand-500/15 text-brand-400 flex items-center justify-center shrink-0">
+          <Smartphone className="w-5 h-5" />
         </div>
-        <div>
-          <div className="font-bold text-sm">Install kfit Native App</div>
-          <div className="text-xs text-brand-100">Add to home screen for offline use</div>
+        <div className="min-w-0">
+          <div className="font-semibold text-sm text-zinc-100 truncate">Install kfit</div>
+          <div className="text-xs text-zinc-400 truncate">Add to home screen for offline use</div>
         </div>
       </div>
 
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5 shrink-0">
         <button
           onClick={handleInstallClick}
-          className="px-3.5 py-2 bg-white text-brand-700 hover:bg-brand-50 font-bold text-xs rounded-xl shadow-md flex items-center gap-1.5 transition"
+          className="px-3 py-1.5 bg-brand-500 hover:bg-brand-400 text-zinc-950 font-semibold text-xs rounded-lg flex items-center gap-1.5 transition"
         >
-          <Download className="w-4 h-4" />
+          <Download className="w-3.5 h-3.5" />
           <span>Install</span>
         </button>
         <button
           onClick={() => setIsVisible(false)}
-          className="p-1.5 text-brand-200 hover:text-white transition"
+          aria-label="Dismiss install banner"
+          className="p-1.5 text-zinc-500 hover:text-zinc-200 transition"
         >
           <X className="w-4 h-4" />
         </button>

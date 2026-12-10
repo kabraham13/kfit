@@ -18,7 +18,7 @@ import {
   ChevronDown,
   Bell,
   Dumbbell,
-  Link as LinkIcon
+  Link as LinkIcon,
 } from 'lucide-react';
 import {
   getStoredGDriveStatus,
@@ -27,7 +27,7 @@ import {
   setAutoBackupEnabled,
   uploadBackupToGoogleDrive,
   GDRIVE_STATUS_EVENT,
-  GoogleDriveStatus
+  GoogleDriveStatus,
 } from '../utils/googleDriveBackup';
 
 function formatAgo(ms: number) {
@@ -38,11 +38,6 @@ function formatAgo(ms: number) {
   return `${Math.round(secs / 86400)}d ago`;
 }
 
-/**
- * Last silent-renew outcome. Access tokens only live an hour and a static site
- * has no refresh token, so renewal happens constantly in the background — when
- * it stops working this is the only place that says why.
- */
 const DriveDiagnostics: React.FC<{ status: GoogleDriveStatus }> = ({ status }) => {
   const [expanded, setExpanded] = useState(false);
   const diag = status.renewDiagnostic;
@@ -58,11 +53,11 @@ const DriveDiagnostics: React.FC<{ status: GoogleDriveStatus }> = ({ status }) =
       <button
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="w-full text-[11px] font-semibold text-slate-500 hover:text-slate-300 flex items-center justify-center gap-1.5 transition"
+        className="w-full text-[11px] font-medium text-zinc-500 hover:text-zinc-300 flex items-center justify-center gap-1.5 transition"
       >
         <span
           className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-            diag.ok ? 'bg-emerald-500' : diag.transient ? 'bg-amber-500' : 'bg-rose-500'
+            diag.ok ? 'bg-emerald-500' : diag.transient ? 'bg-brand-500' : 'bg-red-500'
           }`}
         />
         <span>
@@ -72,36 +67,44 @@ const DriveDiagnostics: React.FC<{ status: GoogleDriveStatus }> = ({ status }) =
       </button>
 
       {expanded && (
-        <div className="mt-2 p-3 rounded-2xl bg-[#09090b] border border-zinc-800 space-y-1.5 text-[11px] text-slate-400 font-mono break-words">
+        <div className="mt-2 p-3 rounded-lg bg-well border border-edge space-y-1.5 text-[11px] text-zinc-400 font-mono break-words">
           <div>
-            <span className="text-slate-500">outcome</span>{' '}
-            <span className={diag.ok ? 'text-emerald-400' : diag.transient ? 'text-amber-400' : 'text-rose-400'}>
+            <span className="text-zinc-500">outcome</span>{' '}
+            <span
+              className={
+                diag.ok
+                  ? 'text-emerald-400'
+                  : diag.transient
+                  ? 'text-brand-400'
+                  : 'text-red-400'
+              }
+            >
               {diag.ok ? 'ok' : diag.transient ? 'transient' : 'needs re-auth'}
             </span>
           </div>
           <div>
-            <span className="text-slate-500">code</span>{' '}
-            <span className="text-slate-200">{diag.code}</span>
+            <span className="text-zinc-500">code</span>{' '}
+            <span className="text-zinc-200">{diag.code}</span>
           </div>
           <div>
-            <span className="text-slate-500">detail</span>{' '}
-            <span className="text-slate-200">{diag.message}</span>
+            <span className="text-zinc-500">detail</span>{' '}
+            <span className="text-zinc-200">{diag.message}</span>
           </div>
           {!diag.ok && (
             <div>
-              <span className="text-slate-500">consecutive</span>{' '}
-              <span className="text-slate-200">{diag.consecutiveFailures}</span>
+              <span className="text-zinc-500">consecutive</span>{' '}
+              <span className="text-zinc-200">{diag.consecutiveFailures}</span>
             </div>
           )}
           {waiting > 0 && (
             <div>
-              <span className="text-slate-500">retry in</span>{' '}
-              <span className="text-slate-200">{waiting}s</span>
+              <span className="text-zinc-500">retry in</span>{' '}
+              <span className="text-zinc-200">{waiting}s</span>
             </div>
           )}
           <div>
-            <span className="text-slate-500">at</span>{' '}
-            <span className="text-slate-200">{new Date(diag.at).toLocaleString()}</span>
+            <span className="text-zinc-500">at</span>{' '}
+            <span className="text-zinc-200">{new Date(diag.at).toLocaleString()}</span>
           </div>
         </div>
       )}
@@ -112,6 +115,8 @@ const DriveDiagnostics: React.FC<{ status: GoogleDriveStatus }> = ({ status }) =
 interface SettingsViewProps {
   weightUnit: 'lbs' | 'kg';
   setWeightUnit: (unit: 'lbs' | 'kg') => void;
+  distanceUnit: 'miles' | 'km';
+  setDistanceUnit: (unit: 'miles' | 'km') => void;
   defaultTimerSec: number;
   setDefaultTimerSec: (sec: number) => void;
 }
@@ -119,8 +124,10 @@ interface SettingsViewProps {
 export const SettingsView: React.FC<SettingsViewProps> = ({
   weightUnit,
   setWeightUnit,
+  distanceUnit,
+  setDistanceUnit,
   defaultTimerSec,
-  setDefaultTimerSec
+  setDefaultTimerSec,
 }) => {
   const [isImporting, setIsImporting] = useState(false);
   const settings = useLiveQuery(() => db.userSettings.get('default'));
@@ -144,25 +151,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       return;
     }
     await updateSettings({
-      availablePlates: [...availablePlates, value].sort((a, b) => b - a)
+      availablePlates: [...availablePlates, value].sort((a, b) => b - a),
     });
     setNewPlate('');
   };
 
   const removePlate = async (plate: number) => {
-    await updateSettings({ availablePlates: availablePlates.filter((p) => p !== plate) });
+    await updateSettings({
+      availablePlates: availablePlates.filter((p) => p !== plate),
+    });
   };
 
   const [importResult, setImportResult] = useState<CSVImportResult | null>(null);
 
-  // Google Drive State
   const [gdriveStatus, setGdriveStatus] = useState<GoogleDriveStatus>(getStoredGDriveStatus());
   const [isDriveBackingUp, setIsDriveBackingUp] = useState(false);
   const [driveBackupSuccess, setDriveBackupSuccess] = useState<string | null>(null);
   const [driveBackupError, setDriveBackupError] = useState<string | null>(null);
 
-  // Background syncs can flip the connection into a needs-reconnect state, so
-  // mirror those changes here instead of only reading status on mount.
   useEffect(() => {
     const refresh = () => setGdriveStatus(getStoredGDriveStatus());
     refresh();
@@ -210,12 +216,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     await db.userSettings.update('default', { weightUnit: unit });
   };
 
+  const updateDistanceUnitSetting = async (unit: 'miles' | 'km') => {
+    setDistanceUnit(unit);
+    await db.userSettings.update('default', { distanceUnit: unit });
+  };
+
   const updateTimerSetting = async (sec: number) => {
     setDefaultTimerSec(sec);
     await db.userSettings.update('default', { defaultRestTimerSeconds: sec });
   };
 
-  // Google Drive API Handlers
   const handleConnectDrive = async () => {
     setDriveBackupError(null);
     try {
@@ -245,7 +255,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
     try {
       const res = await uploadBackupToGoogleDrive();
-      setDriveBackupSuccess(`Uploaded ${res.filename} to kfit_backups folder!`);
+      setDriveBackupSuccess(`Uploaded ${res.filename} to kfit_backups.`);
       setGdriveStatus(getStoredGDriveStatus());
     } catch (err: any) {
       setDriveBackupError(err.message || 'Google Drive backup failed.');
@@ -255,268 +265,38 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   };
 
   return (
-    <div className="max-w-3xl mx-auto px-4 py-4 pb-32 space-y-6 animate-fade-in">
-      {/* Google Drive Integration Card */}
-      <div className="bg-[#121215] border border-zinc-800 rounded-3xl p-5 shadow-sm space-y-4">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-brand-600/20 text-brand-400 border border-brand-500/30 flex items-center justify-center shadow-md">
-              <Cloud className="w-6 h-6 animate-pulse" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="text-lg font-black text-white">Google Drive Backup</h3>
-                {gdriveStatus.isConnected && gdriveStatus.needsReauth ? (
-                  <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-400 border border-amber-500/30">
-                    Reconnect
-                  </span>
-                ) : gdriveStatus.isConnected ? (
-                  <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
-                    Linked
-                  </span>
-                ) : (
-                  <span className="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 border border-zinc-700">
-                    Not Linked
-                  </span>
-                )}
-              </div>
-              <p className="text-xs text-zinc-400 mt-0.5">
-                Auto-sync CSV backups every 24h to your Google Drive
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Connect Google Drive Button (When not connected) */}
-        {!gdriveStatus.isConnected ? (
-          <div className="p-4 bg-[#18181b] border border-zinc-800 rounded-2xl text-center space-y-3">
-            <p className="text-xs text-slate-300 max-w-md mx-auto">
-              Link your Google Drive account to automatically sync CSV backups into your dedicated <span className="font-bold text-brand-400">kfit_backups</span> folder.
-            </p>
-            <button
-              onClick={handleConnectDrive}
-              className="py-3.5 px-6 bg-brand-600 hover:bg-brand-500 text-white font-extrabold text-xs rounded-2xl inline-flex items-center justify-center gap-2 shadow-xl shadow-brand-600/30 transition"
-            >
-              <LinkIcon className="w-4 h-4" />
-              <span>Connect Google Drive Account</span>
-            </button>
-          </div>
-        ) : (
-          /* Google Drive Status & Controls (When connected) */
-          <div className="space-y-3 pt-1">
-            {gdriveStatus.needsReauth && (
-              <div className="p-4 bg-amber-950/40 border border-amber-500/40 rounded-2xl space-y-3">
-                <div className="flex items-start gap-2 text-xs font-semibold text-amber-100">
-                  <AlertCircle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
-                  <span>
-                    {gdriveStatus.lastError ||
-                      'Google Drive access needs to be renewed. Backups are paused until you reconnect.'}
-                  </span>
-                </div>
-                <button
-                  onClick={handleConnectDrive}
-                  className="w-full py-2.5 px-4 bg-amber-500 hover:bg-amber-400 text-black font-extrabold text-xs rounded-xl flex items-center justify-center gap-2 transition"
-                >
-                  <LinkIcon className="w-4 h-4" />
-                  <span>Reconnect Google Drive</span>
-                </button>
-              </div>
-            )}
-
-            {gdriveStatus.userEmail && (
-              <div className="text-[11px] text-slate-400 text-center font-medium">
-                Signed in as <span className="text-slate-200 font-bold">{gdriveStatus.userEmail}</span>
-              </div>
-            )}
-
-            <div className="p-4 bg-card border border-surfaceBorder rounded-2xl flex items-center justify-between">
-              <div>
-                <div className="text-xs font-bold text-slate-300">Automatic 24h CSV Auto-Backup</div>
-                <div className="text-[11px] text-slate-400 mt-0.5">
-                  Syncs your workout backup once every 24 hours
-                </div>
-              </div>
-
-              <label className="relative inline-flex items-center cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={gdriveStatus.autoBackupEnabled}
-                  onChange={(e) => handleToggleAutoBackup(e.target.checked)}
-                  className="sr-only peer"
-                />
-                <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-600"></div>
-              </label>
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <button
-                onClick={handleBackupToDriveNow}
-                disabled={isDriveBackingUp}
-                className="py-3 px-4 bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs rounded-2xl flex items-center justify-center gap-2 shadow-lg shadow-brand-600/30 transition disabled:opacity-50"
-              >
-                {isDriveBackingUp ? (
-                  <RefreshCw className="w-4 h-4 animate-spin" />
-                ) : (
-                  <CloudUpload className="w-4 h-4" />
-                )}
-                <span>{isDriveBackingUp ? 'Uploading to Drive...' : 'Backup to Drive Now'}</span>
-              </button>
-
-              <button
-                onClick={handleDisconnectDrive}
-                className="py-3 px-4 bg-surface border border-surfaceBorder hover:border-rose-500/40 text-slate-300 hover:text-rose-400 font-bold text-xs rounded-2xl flex items-center justify-center gap-2 transition"
-              >
-                <Unlink className="w-4 h-4" />
-                <span>Disconnect Google Drive</span>
-              </button>
-            </div>
-
-            {gdriveStatus.lastBackupTime && (
-              <div className="text-[11px] text-slate-400 text-center font-medium">
-                Last API backup to Drive: <span className="text-emerald-400 font-bold">{gdriveStatus.lastBackupTime}</span>
-              </div>
-            )}
-
-            <DriveDiagnostics status={gdriveStatus} />
-          </div>
-        )}
-
-        {/* Feedback Messages */}
-        {driveBackupSuccess && (
-          <div className="bg-emerald-950/40 border border-emerald-500/40 rounded-2xl p-3 flex items-center gap-2 text-xs font-semibold text-emerald-200">
-            <Check className="w-4 h-4 text-emerald-400 shrink-0" />
-            <span>{driveBackupSuccess}</span>
-          </div>
-        )}
-        {driveBackupError && (
-          <div className="bg-rose-950/40 border border-rose-500/40 rounded-2xl p-3 flex items-center gap-2 text-xs font-semibold text-rose-200">
-            <AlertCircle className="w-4 h-4 text-rose-400 shrink-0" />
-            <span>{driveBackupError}</span>
-          </div>
-        )}
-      </div>
-
-      {/* CSV Import / Export Section */}
-      <div className="bg-surface border border-surfaceBorder rounded-3xl p-5 shadow-xl">
-        <div className="flex items-center gap-3 mb-4">
-          <div className="w-10 h-10 rounded-2xl bg-brand-500/20 text-brand-400 flex items-center justify-center border border-brand-500/30">
-            <Upload className="w-5 h-5" />
-          </div>
-          <div>
-            <h3 className="text-lg font-bold text-white">Manual CSV Import & Export</h3>
-            <p className="text-xs text-slate-400">Import or download your workout history as CSV</p>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 mb-4">
-          <label className="relative flex flex-col items-center justify-center p-4 rounded-2xl bg-card border-2 border-dashed border-brand-500/40 hover:border-brand-500/80 cursor-pointer transition text-center group">
-            <input
-              type="file"
-              accept=".csv"
-              onChange={handleFileUpload}
-              className="absolute inset-0 opacity-0 cursor-pointer"
-              disabled={isImporting}
-            />
-            {isImporting ? (
-              <RefreshCw className="w-6 h-6 text-brand-400 animate-spin mb-2" />
-            ) : (
-              <Upload className="w-6 h-6 text-brand-400 group-hover:scale-110 transition mb-2" />
-            )}
-            <span className="font-bold text-white text-sm">
-              {isImporting ? 'Importing CSV...' : 'Import CSV Backup'}
-            </span>
-            <span className="text-xs text-slate-400 mt-0.5">Select .csv file to restore</span>
-          </label>
-
-          <button
-            onClick={handleExport}
-            className="flex flex-col items-center justify-center p-4 rounded-2xl bg-card border border-surfaceBorder hover:border-brand-500/40 transition text-center group"
-          >
-            <Download className="w-6 h-6 text-emerald-400 group-hover:scale-110 transition mb-2" />
-            <span className="font-bold text-white text-sm">Download Local CSV</span>
-            <span className="text-xs text-slate-400 mt-0.5">Save backup to your device</span>
-          </button>
-        </div>
-
-        {importResult && (
-          <div>
-            {importResult.errors.length > 0 ? (
-              <div className="bg-rose-950/40 border border-rose-500/40 rounded-2xl p-4 flex items-start gap-3">
-                <AlertCircle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
-                <div>
-                  <h4 className="font-bold text-rose-200 text-sm">Import Failed</h4>
-                  <p className="text-xs text-rose-300/80 mt-1">{importResult.errors.join(', ')}</p>
-                </div>
-              </div>
-            ) : (
-              <div className="bg-emerald-950/40 border border-emerald-500/40 rounded-2xl p-4 flex items-start gap-3">
-                <CheckCircle className="w-5 h-5 text-emerald-400 shrink-0 mt-0.5" />
-                <div>
-                  <h4 className="font-bold text-emerald-200 text-sm">CSV Import Successful!</h4>
-                  <p className="text-xs text-emerald-300/80 mt-1">
-                    Added <span className="font-bold text-white">{importResult.setsImported} sets</span> across{' '}
-                    <span className="font-bold text-white">{importResult.workoutsImported} workout days</span>, and created{' '}
-                    <span className="font-bold text-white">{importResult.exercisesCreated} exercises</span>.
-                    {importResult.notesImported > 0 && (
-                      <>
-                        {' '}Recovered{' '}
-                        <span className="font-bold text-white">
-                          {importResult.notesImported} exercise notes
-                        </span>{' '}
-                        from the Comment column.
-                      </>
-                    )}
-                    {importResult.setsSkipped > 0 && (
-                      <>
-                        {' '}
-                        <span className="font-bold text-white">{importResult.setsSkipped} sets</span> were already
-                        present and were left unchanged.
-                      </>
-                    )}
-                  </p>
-                  {importResult.warnings.length > 0 && (
-                    <p className="text-[11px] text-amber-300/90 mt-2">
-                      {importResult.warnings.slice(0, 5).join(" ")}
-                    </p>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-      </div>
-
+    <div className="max-w-3xl mx-auto px-4 py-4 pb-28 space-y-5 animate-fade-in">
       {/* Preferences Section */}
-      <div className="bg-surface border border-surfaceBorder rounded-3xl p-5 shadow-xl space-y-5">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center border border-indigo-500/30">
-            <Settings className="w-5 h-5" />
-          </div>
-          <div>
-            <h3 className="text-lg font-bold text-white">App Preferences</h3>
-            <p className="text-xs text-slate-400">Configure units & rest timer defaults</p>
-          </div>
+      <div className="bg-surface border border-edge rounded-xl p-4 space-y-3">
+        <div className="flex items-center gap-2.5 pb-2 border-b border-edge">
+          <Settings className="w-4 h-4 text-zinc-400" />
+          <h3 className="text-sm font-semibold text-zinc-100">Preferences</h3>
         </div>
 
-        <div className="flex items-center justify-between p-3.5 bg-card rounded-2xl border border-surfaceBorder">
+        {/* Weight Unit */}
+        <div className="flex items-center justify-between gap-3 p-3 bg-card rounded-lg border border-edge">
           <div>
-            <div className="font-bold text-white text-sm">Weight Unit</div>
-            <div className="text-xs text-slate-400">Default unit for set weight logging</div>
+            <div className="font-medium text-zinc-100 text-sm">Weight Unit</div>
+            <div className="text-xs text-zinc-500">Default unit for weights and plates</div>
           </div>
 
-          <div className="flex bg-[#090a0f] p-1 rounded-xl border border-surfaceBorder">
+          <div className="flex bg-well p-0.5 rounded-lg border border-edge shrink-0">
             <button
               onClick={() => updateUnitSetting('lbs')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                weightUnit === 'lbs' ? 'bg-brand-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+              className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
+                weightUnit === 'lbs'
+                  ? 'bg-brand-500 text-zinc-950'
+                  : 'text-zinc-400 hover:text-zinc-100'
               }`}
             >
               lbs
             </button>
             <button
               onClick={() => updateUnitSetting('kg')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition ${
-                weightUnit === 'kg' ? 'bg-brand-600 text-white shadow-md' : 'text-slate-400 hover:text-white'
+              className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
+                weightUnit === 'kg'
+                  ? 'bg-brand-500 text-zinc-950'
+                  : 'text-zinc-400 hover:text-zinc-100'
               }`}
             >
               kg
@@ -524,42 +304,69 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        <div className="flex items-center justify-between p-3.5 bg-[#18181b] rounded-2xl border border-zinc-800">
+        {/* Distance Unit */}
+        <div className="flex items-center justify-between gap-3 p-3 bg-card rounded-lg border border-edge">
           <div>
-            <div className="font-bold text-white text-sm">Default Rest Timer</div>
-            <div className="text-xs text-zinc-400">Auto-starts upon set completion</div>
+            <div className="font-medium text-zinc-100 text-sm">Distance Unit</div>
+            <div className="text-xs text-zinc-500">Used for cardio logging and history</div>
+          </div>
+
+          <div className="flex bg-well p-0.5 rounded-lg border border-edge shrink-0">
+            <button
+              onClick={() => updateDistanceUnitSetting('miles')}
+              className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
+                distanceUnit === 'miles'
+                  ? 'bg-brand-500 text-zinc-950'
+                  : 'text-zinc-400 hover:text-zinc-100'
+              }`}
+            >
+              mi
+            </button>
+            <button
+              onClick={() => updateDistanceUnitSetting('km')}
+              className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
+                distanceUnit === 'km'
+                  ? 'bg-brand-500 text-zinc-950'
+                  : 'text-zinc-400 hover:text-zinc-100'
+              }`}
+            >
+              km
+            </button>
+          </div>
+        </div>
+
+        {/* Default Rest Timer */}
+        <div className="flex items-center justify-between gap-3 p-3 bg-card rounded-lg border border-edge">
+          <div>
+            <div className="font-medium text-zinc-100 text-sm">Default Rest Timer</div>
+            <div className="text-xs text-zinc-500">Starts automatically on set completion</div>
           </div>
 
           <select
             value={defaultTimerSec}
             onChange={(e) => updateTimerSetting(Number(e.target.value))}
             aria-label="Default Rest Timer"
-            className="bg-[#09090b] border border-zinc-800 focus:border-brand-500 text-white font-bold px-3 py-2 rounded-xl text-xs outline-none cursor-pointer"
+            className="bg-well border border-edge focus:border-brand-500 text-zinc-100 font-medium px-3 py-1.5 rounded-lg text-xs outline-none cursor-pointer"
           >
-            <option value={60}>60 Seconds (1 min)</option>
-            <option value={90}>90 Seconds (1.5 min)</option>
-            <option value={120}>120 Seconds (2 min)</option>
-            <option value={180}>180 Seconds (3 min)</option>
+            <option value={60}>60s (1 min)</option>
+            <option value={90}>90s (1.5 min)</option>
+            <option value={120}>120s (2 min)</option>
+            <option value={180}>180s (3 min)</option>
           </select>
         </div>
       </div>
 
-      {/* Alerts Section */}
-      <div className="bg-surface border border-surfaceBorder rounded-3xl p-5 shadow-xl space-y-5">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-amber-500/20 text-amber-400 flex items-center justify-center border border-amber-500/30">
-            <Bell className="w-5 h-5" />
-          </div>
-          <div>
-            <h3 className="text-lg font-bold text-white">Rest Timer Alerts</h3>
-            <p className="text-xs text-slate-400">How the timer tells you the set is over</p>
-          </div>
+      {/* Rest Timer Alerts */}
+      <div className="bg-surface border border-edge rounded-xl p-4 space-y-3">
+        <div className="flex items-center gap-2.5 pb-2 border-b border-edge">
+          <Bell className="w-4 h-4 text-zinc-400" />
+          <h3 className="text-sm font-semibold text-zinc-100">Rest Timer Alerts</h3>
         </div>
 
-        <div className="flex items-center justify-between p-3.5 bg-card rounded-2xl border border-surfaceBorder">
-          <div className="pr-3">
-            <div className="font-bold text-white text-sm">Chime</div>
-            <div className="text-xs text-slate-400">Play a sound when the timer finishes</div>
+        <div className="flex items-center justify-between gap-3 p-3 bg-card rounded-lg border border-edge">
+          <div>
+            <div className="font-medium text-zinc-100 text-sm">Chime</div>
+            <div className="text-xs text-zinc-500">Play a sound when rest finishes</div>
           </div>
           <label className="relative inline-flex items-center cursor-pointer shrink-0">
             <input
@@ -569,14 +376,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="sr-only peer"
               aria-label="Timer chime"
             />
-            <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-600"></div>
+            <div className="w-10 h-5 bg-well border border-edge rounded-full peer peer-checked:after:translate-x-5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-zinc-300 peer-checked:after:bg-zinc-950 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand-500 peer-checked:border-brand-500" />
           </label>
         </div>
 
-        <div className="flex items-center justify-between p-3.5 bg-card rounded-2xl border border-surfaceBorder">
-          <div className="pr-3">
-            <div className="font-bold text-white text-sm">Vibration</div>
-            <div className="text-xs text-slate-400">Buzz when the timer finishes</div>
+        <div className="flex items-center justify-between gap-3 p-3 bg-card rounded-lg border border-edge">
+          <div>
+            <div className="font-medium text-zinc-100 text-sm">Vibration</div>
+            <div className="text-xs text-zinc-500">Vibrate when rest finishes</div>
           </div>
           <label className="relative inline-flex items-center cursor-pointer shrink-0">
             <input
@@ -586,18 +393,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="sr-only peer"
               aria-label="Timer vibration"
             />
-            <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-600"></div>
+            <div className="w-10 h-5 bg-well border border-edge rounded-full peer peer-checked:after:translate-x-5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-zinc-300 peer-checked:after:bg-zinc-950 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand-500 peer-checked:border-brand-500" />
           </label>
         </div>
 
-        <div className="flex items-center justify-between p-3.5 bg-card rounded-2xl border border-surfaceBorder">
-          <div className="pr-3">
-            <div className="font-bold text-white text-sm">Chime with screen off</div>
-            <div className="text-xs text-slate-400">
-              Keeps the chime reliable when your screen has been off the whole rest.
-              Only active while your screen is off, and may dim other apps' music
-              during that time. Turn this on if your phone stays on vibrate — a
-              silent phone mutes the timer notification, but not this.
+        <div className="flex items-center justify-between gap-3 p-3 bg-card rounded-lg border border-edge">
+          <div className="pr-2">
+            <div className="font-medium text-zinc-100 text-sm">Chime with screen off</div>
+            <div className="text-xs text-zinc-500 leading-relaxed mt-0.5">
+              Keeps the chime reliable when the screen stays off. May dim music while
+              resting; useful if your phone stays on vibrate.
             </div>
           </div>
           <label className="relative inline-flex items-center cursor-pointer shrink-0">
@@ -610,35 +415,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="sr-only peer"
               aria-label="Chime with screen off"
             />
-            <div className="w-11 h-6 bg-slate-800 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-slate-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-600"></div>
+            <div className="w-10 h-5 bg-well border border-edge rounded-full peer peer-checked:after:translate-x-5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-zinc-300 peer-checked:after:bg-zinc-950 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand-500 peer-checked:border-brand-500" />
           </label>
         </div>
       </div>
 
       {/* Barbell & Plates Section */}
-      <div className="bg-surface border border-surfaceBorder rounded-3xl p-5 shadow-xl space-y-5">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-2xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center border border-emerald-500/30">
-            <Dumbbell className="w-5 h-5" />
-          </div>
-          <div>
-            <h3 className="text-lg font-bold text-white">Barbell & Plates</h3>
-            <p className="text-xs text-slate-400">
-              What your gym has, used to work out what goes on each side
-            </p>
-          </div>
+      <div className="bg-surface border border-edge rounded-xl p-4 space-y-3">
+        <div className="flex items-center gap-2.5 pb-2 border-b border-edge">
+          <Dumbbell className="w-4 h-4 text-zinc-400" />
+          <h3 className="text-sm font-semibold text-zinc-100">Barbell & Plates</h3>
         </div>
 
-        <div className="flex items-center justify-between p-3.5 bg-card rounded-2xl border border-surfaceBorder">
-          <div className="pr-3">
-            <div className="font-bold text-white text-sm">Default bar weight</div>
-            <div className="text-xs text-slate-400">
-              Individual exercises can override this (EZ bar, trap bar)
+        <div className="flex items-center justify-between gap-3 p-3 bg-card rounded-lg border border-edge">
+          <div>
+            <div className="font-medium text-zinc-100 text-sm">Default bar weight</div>
+            <div className="text-xs text-zinc-500">
+              Override per exercise via Edit (EZ bar, trap bar)
             </div>
           </div>
           <div className="flex items-center gap-2 shrink-0">
             <input
               type="number"
+              inputMode="decimal"
               step="0.5"
               min="0"
               value={barWeight}
@@ -646,24 +445,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 void updateSettings({ defaultBarWeight: parseFloat(e.target.value) || 0 })
               }
               aria-label="Default bar weight"
-              className="w-20 bg-[#090a0f] border border-surfaceBorder focus:border-brand-500 text-white font-mono font-bold text-center py-2 rounded-xl text-sm outline-none transition"
+              className="w-16 bg-well border border-edge focus:border-brand-500 text-zinc-100 font-mono font-semibold text-center py-1.5 rounded-lg text-sm outline-none transition"
             />
-            <span className="text-xs font-bold text-slate-400">{weightUnit}</span>
+            <span className="text-xs font-medium text-zinc-500">{weightUnit}</span>
           </div>
         </div>
 
-        <div className="p-3.5 bg-card rounded-2xl border border-surfaceBorder space-y-3">
+        <div className="p-3 bg-card rounded-lg border border-edge space-y-3">
           <div>
-            <div className="font-bold text-white text-sm">Available plates</div>
-            <div className="text-xs text-slate-400">
-              One side's worth. Tap a plate to remove it.
-            </div>
+            <div className="font-medium text-zinc-100 text-sm">Available plates</div>
+            <div className="text-xs text-zinc-500">One side’s worth. Tap a plate to remove.</div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-1.5">
             {availablePlates.length === 0 ? (
-              <span className="text-xs text-slate-500">
-                No plates configured — breakdowns are hidden.
+              <span className="text-xs text-zinc-500">
+                No plates configured — breakdowns hidden.
               </span>
             ) : (
               availablePlates.map((plate) => (
@@ -671,7 +468,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   key={plate}
                   onClick={() => void removePlate(plate)}
                   aria-label={`Remove ${formatPlate(plate)} ${weightUnit} plate`}
-                  className="px-3 py-1.5 rounded-xl bg-[#090a0f] border border-surfaceBorder hover:border-rose-500/50 hover:text-rose-300 text-slate-200 font-mono font-bold text-xs transition"
+                  className="px-2.5 py-1 rounded-md bg-well border border-edge hover:border-red-500/50 hover:text-red-300 text-zinc-200 font-mono font-semibold text-xs transition"
                 >
                   {formatPlate(plate)} ×
                 </button>
@@ -682,6 +479,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="flex items-center gap-2">
             <input
               type="number"
+              inputMode="decimal"
               step="0.5"
               min="0"
               value={newPlate}
@@ -691,11 +489,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               }}
               placeholder={`Add plate (${weightUnit})`}
               aria-label="Add a plate size"
-              className="flex-1 min-w-0 bg-[#090a0f] border border-surfaceBorder focus:border-brand-500 text-white font-mono text-sm px-3 py-2 rounded-xl outline-none transition"
+              className="flex-1 min-w-0 bg-well border border-edge focus:border-brand-500 text-zinc-100 placeholder:text-zinc-600 font-mono text-sm px-3 py-2 rounded-lg outline-none transition"
             />
             <button
               onClick={() => void addPlate()}
-              className="px-4 py-2 rounded-xl bg-brand-600 hover:bg-brand-500 text-white font-bold text-xs transition shrink-0"
+              className="px-3.5 py-2 rounded-lg bg-brand-500 hover:bg-brand-400 text-zinc-950 font-semibold text-xs transition shrink-0"
             >
               Add
             </button>
@@ -703,10 +501,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               onClick={() =>
                 void updateSettings({
                   availablePlates: unitDefaults.plates,
-                  defaultBarWeight: unitDefaults.bar
+                  defaultBarWeight: unitDefaults.bar,
                 })
               }
-              className="px-3 py-2 rounded-xl bg-surface border border-surfaceBorder text-slate-300 hover:text-white font-bold text-xs transition shrink-0"
+              className="px-3 py-2 rounded-lg bg-well border border-edge text-zinc-400 hover:text-zinc-100 font-medium text-xs transition shrink-0"
             >
               Reset
             </button>
@@ -714,16 +512,219 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </div>
       </div>
 
-      {/* App Version & PWA Build Info */}
-      <div className="bg-[#121215] border border-zinc-800 rounded-3xl p-4 text-center shadow-sm space-y-1">
-        <div className="text-xs font-mono font-extrabold text-zinc-200">
-          kfit <span className="text-brand-400 font-black">{typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev'}</span>
+      {/* Google Drive Backup */}
+      <div className="bg-surface border border-edge rounded-xl p-4 space-y-3">
+        <div className="flex items-center justify-between pb-2 border-b border-edge">
+          <div className="flex items-center gap-2.5">
+            <Cloud className="w-4 h-4 text-zinc-400" />
+            <h3 className="text-sm font-semibold text-zinc-100">Google Drive Backup</h3>
+          </div>
+          {gdriveStatus.isConnected && gdriveStatus.needsReauth ? (
+            <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md bg-brand-500/15 text-brand-400 border border-brand-500/30">
+              Reconnect
+            </span>
+          ) : gdriveStatus.isConnected ? (
+            <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+              Linked
+            </span>
+          ) : (
+            <span className="text-[10px] font-semibold uppercase px-2 py-0.5 rounded-md bg-card text-zinc-500 border border-edge">
+              Not Linked
+            </span>
+          )}
         </div>
-        <div className="text-[10px] font-mono text-zinc-400">
-          Build: {typeof __BUILD_TIME__ !== 'undefined' ? __BUILD_TIME__ : 'Latest'}
-        </div>
+
+        {!gdriveStatus.isConnected ? (
+          <div className="p-4 bg-card border border-edge rounded-lg text-center space-y-3">
+            <p className="text-xs text-zinc-400 max-w-md mx-auto">
+              Auto-sync CSV backups every 24h to a{' '}
+              <span className="font-mono text-zinc-200">kfit_backups</span> folder in Google Drive.
+            </p>
+            <button
+              onClick={handleConnectDrive}
+              className="py-2.5 px-4 bg-brand-500 hover:bg-brand-400 text-zinc-950 font-semibold text-xs rounded-lg inline-flex items-center justify-center gap-1.5 transition"
+            >
+              <LinkIcon className="w-3.5 h-3.5" />
+              <span>Connect Google Drive</span>
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {gdriveStatus.needsReauth && (
+              <div className="p-3 bg-brand-500/10 border border-brand-500/30 rounded-lg space-y-2.5">
+                <div className="flex items-start gap-2 text-xs text-brand-200">
+                  <AlertCircle className="w-4 h-4 text-brand-400 shrink-0 mt-0.5" />
+                  <span>
+                    {gdriveStatus.lastError ||
+                      'Google Drive access needs to be renewed. Backups are paused.'}
+                  </span>
+                </div>
+                <button
+                  onClick={handleConnectDrive}
+                  className="w-full py-2 px-3 bg-brand-500 hover:bg-brand-400 text-zinc-950 font-semibold text-xs rounded-lg flex items-center justify-center gap-1.5 transition"
+                >
+                  <LinkIcon className="w-3.5 h-3.5" />
+                  <span>Reconnect Google Drive</span>
+                </button>
+              </div>
+            )}
+
+            {gdriveStatus.userEmail && (
+              <div className="text-xs text-zinc-500 text-center">
+                Signed in as <span className="text-zinc-200 font-medium">{gdriveStatus.userEmail}</span>
+              </div>
+            )}
+
+            <div className="p-3 bg-card border border-edge rounded-lg flex items-center justify-between gap-3">
+              <div>
+                <div className="text-xs font-medium text-zinc-200">Automatic 24h backup</div>
+                <div className="text-[11px] text-zinc-500 mt-0.5">
+                  Syncs once per day when you log a set
+                </div>
+              </div>
+
+              <label className="relative inline-flex items-center cursor-pointer shrink-0">
+                <input
+                  type="checkbox"
+                  checked={gdriveStatus.autoBackupEnabled}
+                  onChange={(e) => handleToggleAutoBackup(e.target.checked)}
+                  className="sr-only peer"
+                />
+                <div className="w-10 h-5 bg-well border border-edge rounded-full peer peer-checked:after:translate-x-5 after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-zinc-300 peer-checked:after:bg-zinc-950 after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand-500 peer-checked:border-brand-500" />
+              </label>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <button
+                onClick={handleBackupToDriveNow}
+                disabled={isDriveBackingUp}
+                className="py-2.5 px-4 bg-brand-500 hover:bg-brand-400 text-zinc-950 font-semibold text-xs rounded-lg flex items-center justify-center gap-1.5 transition disabled:opacity-50"
+              >
+                {isDriveBackingUp ? (
+                  <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <CloudUpload className="w-3.5 h-3.5" />
+                )}
+                <span>{isDriveBackingUp ? 'Uploading...' : 'Backup Now'}</span>
+              </button>
+
+              <button
+                onClick={handleDisconnectDrive}
+                className="py-2.5 px-4 bg-card border border-edge hover:border-red-500/40 text-zinc-300 hover:text-red-400 font-medium text-xs rounded-lg flex items-center justify-center gap-1.5 transition"
+              >
+                <Unlink className="w-3.5 h-3.5" />
+                <span>Disconnect</span>
+              </button>
+            </div>
+
+            {gdriveStatus.lastBackupTime && (
+              <div className="text-[11px] text-zinc-500 text-center">
+                Last backup:{' '}
+                <span className="text-emerald-400 font-mono">{gdriveStatus.lastBackupTime}</span>
+              </div>
+            )}
+
+            <DriveDiagnostics status={gdriveStatus} />
+          </div>
+        )}
+
+        {driveBackupSuccess && (
+          <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-3 flex items-center gap-2 text-xs text-emerald-300">
+            <Check className="w-4 h-4 shrink-0" />
+            <span>{driveBackupSuccess}</span>
+          </div>
+        )}
+        {driveBackupError && (
+          <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 flex items-center gap-2 text-xs text-red-300">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            <span>{driveBackupError}</span>
+          </div>
+        )}
       </div>
 
+      {/* CSV Import / Export */}
+      <div className="bg-surface border border-edge rounded-xl p-4 space-y-3">
+        <div className="flex items-center gap-2.5 pb-2 border-b border-edge">
+          <Upload className="w-4 h-4 text-zinc-400" />
+          <h3 className="text-sm font-semibold text-zinc-100">CSV Import & Export</h3>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <label className="relative flex flex-col items-center justify-center p-4 rounded-lg bg-card border border-dashed border-zinc-700 hover:border-brand-500/60 cursor-pointer transition text-center">
+            <input
+              type="file"
+              accept=".csv"
+              onChange={handleFileUpload}
+              className="absolute inset-0 opacity-0 cursor-pointer"
+              disabled={isImporting}
+            />
+            {isImporting ? (
+              <RefreshCw className="w-5 h-5 text-brand-400 animate-spin mb-1.5" />
+            ) : (
+              <Upload className="w-5 h-5 text-brand-400 mb-1.5" />
+            )}
+            <span className="font-semibold text-zinc-100 text-xs">
+              {isImporting ? 'Importing...' : 'Import CSV'}
+            </span>
+            <span className="text-[11px] text-zinc-500 mt-0.5">Select .csv to restore</span>
+          </label>
+
+          <button
+            onClick={handleExport}
+            className="flex flex-col items-center justify-center p-4 rounded-lg bg-card border border-edge hover:border-zinc-700 transition text-center"
+          >
+            <Download className="w-5 h-5 text-emerald-400 mb-1.5" />
+            <span className="font-semibold text-zinc-100 text-xs">Download CSV</span>
+            <span className="text-[11px] text-zinc-500 mt-0.5">Save local backup</span>
+          </button>
+        </div>
+
+        {importResult && (
+          <div>
+            {importResult.errors.length > 0 ? (
+              <div className="bg-red-500/10 border border-red-500/30 rounded-lg p-3 flex items-start gap-2.5">
+                <AlertCircle className="w-4 h-4 text-red-400 shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="font-semibold text-red-200 text-xs">Import Failed</h4>
+                  <p className="text-xs text-red-300/80 mt-0.5">{importResult.errors.join(', ')}</p>
+                </div>
+              </div>
+            ) : (
+              <div className="bg-emerald-500/10 border border-emerald-500/30 rounded-lg p-3 flex items-start gap-2.5">
+                <CheckCircle className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                <div>
+                  <h4 className="font-semibold text-emerald-200 text-xs">Import Successful</h4>
+                  <p className="text-xs text-emerald-300/80 mt-0.5">
+                    Added <strong className="text-zinc-100">{importResult.setsImported} sets</strong> across{' '}
+                    <strong className="text-zinc-100">{importResult.workoutsImported} days</strong>,{' '}
+                    <strong className="text-zinc-100">{importResult.exercisesCreated} new exercises</strong>.
+                    {importResult.notesImported > 0 && ` Recovered ${importResult.notesImported} notes.`}
+                    {importResult.setsSkipped > 0 && ` ${importResult.setsSkipped} duplicate sets skipped.`}
+                  </p>
+                  {importResult.warnings.length > 0 && (
+                    <p className="text-[11px] text-brand-300 mt-1.5">
+                      {importResult.warnings.slice(0, 5).join(' ')}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Build Info */}
+      <div className="text-center py-2 space-y-0.5">
+        <div className="text-xs font-mono text-zinc-400">
+          kfit{' '}
+          <span className="text-brand-400">
+            {typeof __APP_VERSION__ !== 'undefined' ? __APP_VERSION__ : 'dev'}
+          </span>
+        </div>
+        <div className="text-[10px] font-mono text-zinc-600">
+          Build {typeof __BUILD_TIME__ !== 'undefined' ? __BUILD_TIME__ : 'Latest'}
+        </div>
+      </div>
     </div>
   );
 };

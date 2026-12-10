@@ -26,12 +26,28 @@ export interface Category {
   color?: string;
 }
 
+export type TrackingType =
+  | 'weight_reps'
+  | 'bodyweight_reps'
+  | 'time'
+  | 'cardio';
+
 export interface Exercise {
   id: string;
   name: string;
   categoryId: string;
   categoryName: string;
   isCardio: boolean;
+  /**
+   * How sets are captured and charted. Left unset on older seeded/imported
+   * exercises, where it is inferred from name/category — see utils/tracking.ts.
+   */
+  trackingType?: TrackingType;
+  /**
+   * For bodyweight_reps or time exercises, whether the optional +Weight column
+   * is expanded by default (e.g. weighted pull-ups or dips).
+   */
+  showAddedWeight?: boolean;
   defaultUnit?: string; // 'lbs' | 'kg'
   primaryMuscle?: string;
   notes?: string;

@@ -35,7 +35,7 @@ export const PlateLoadBar: React.FC<PlateLoadBarProps> = ({
   if (weight > 0 && weight < barWeight) {
     return (
       <span
-        className="text-[10px] font-semibold text-slate-500"
+        className="text-[10px] font-medium text-zinc-500"
         title={`Less than the ${formatPlate(barWeight)} ${weightUnit} bar`}
       >
         under bar weight
@@ -68,20 +68,20 @@ export const PlateLoadBar: React.FC<PlateLoadBarProps> = ({
           cost ~40px of a ~130px column; now every plate carries its own number,
           so the chip was labelling something already unambiguous. The bar's
           weight is stated on the equipment line above the sets. */}
-      <span className="w-2.5 h-[3px] bg-slate-600 rounded-sm shrink-0" title="Bar" />
+      <span className="w-2.5 h-[3px] bg-zinc-600 rounded-sm shrink-0" title="Bar" />
 
       {grouped.length === 0 ? (
-        <span className="text-[10px] font-semibold text-slate-500">empty</span>
+        <span className="text-[10px] font-medium text-zinc-500">empty</span>
       ) : (
         grouped.map(({ plate, count }, i) => (
           <span key={`${plate}-${i}`} className="flex items-center gap-[3px] shrink-0">
             <span
-              className="w-[7px] rounded-[2px] bg-gradient-to-b from-brand-400 to-brand-600 border border-brand-300/30"
+              className="w-[6px] rounded-[2px] bg-brand-500/85 border border-brand-400/40"
               style={{ height: `${plateHeight(plate)}px` }}
             />
-            <span className="text-[10px] leading-none font-mono font-bold text-slate-400">
+            <span className="text-[10px] leading-none font-mono font-semibold text-zinc-400">
               {formatPlate(plate)}
-              {count > 1 && <span className="text-slate-500">×{count}</span>}
+              {count > 1 && <span className="text-zinc-500">×{count}</span>}
             </span>
           </span>
         ))

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Dumbbell, Settings, Calendar, ChevronLeft, ChevronRight, Bell, Pause, Play, Square } from 'lucide-react';
+import { Settings, Calendar, ChevronLeft, ChevronRight, Pause, Play, Square, Timer } from 'lucide-react';
 import { MonthCalendarModal } from './MonthCalendarModal';
 import { parseLocalDate, toLocalISODate, todayISO } from '../utils/date';
 
@@ -10,6 +10,7 @@ interface HeaderProps {
   setSelectedDate: (date: string) => void;
   timerSecondsLeft: number | null;
   isTimerActive: boolean;
+  hideTimerBar?: boolean;
   onPauseToggleTimer: () => void;
   onCloseTimer: () => void;
   /** Resets to today's log: the brand mark doubles as a "home" button. */
@@ -23,9 +24,10 @@ export const Header: React.FC<HeaderProps> = ({
   setSelectedDate,
   timerSecondsLeft,
   isTimerActive,
+  hideTimerBar = false,
   onPauseToggleTimer,
   onCloseTimer,
-  onGoHome
+  onGoHome,
 }) => {
   const [isCalendarOpen, setIsCalendarOpen] = useState(false);
 
@@ -39,7 +41,11 @@ export const Header: React.FC<HeaderProps> = ({
 
   const formatDateDisplay = (dateStr: string) => {
     const d = parseLocalDate(dateStr);
-    return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+    return d.toLocaleDateString('en-US', {
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+    });
   };
 
   const formatTimerTime = (secs: number) => {
@@ -49,30 +55,28 @@ export const Header: React.FC<HeaderProps> = ({
   };
 
   return (
-    <header className="sticky top-0 z-30 bg-[#09090b]/95 backdrop-blur-md border-b border-zinc-800">
-      <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between">
-        {/* Brand Logo — also the way back to today's log from anywhere. */}
+    <header className="sticky top-0 z-30 bg-canvas/95 backdrop-blur-md border-b border-edge">
+      <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+        {/* Brand Wordmark */}
         <button
           onClick={onGoHome}
           aria-label="Go to today's workout log"
           title="Today's workout"
-          className="flex items-center gap-2.5 rounded-xl transition hover:opacity-80 active:scale-95"
+          className="flex items-center gap-2 rounded-lg transition hover:opacity-80 active:scale-95"
         >
-          <div className="w-9 h-9 rounded-xl bg-brand-600 flex items-center justify-center shadow-md">
-            <Dumbbell className="w-5 h-5 text-white transform -rotate-45" />
-          </div>
-          <h1 className="text-xl font-black tracking-tight text-white font-mono">
+          <span className="w-2 h-2 rounded-sm bg-brand-500 shrink-0" aria-hidden="true" />
+          <h1 className="text-lg font-bold tracking-tight text-zinc-100">
             kfit
           </h1>
         </button>
 
-        {/* Date Navigator (Shown when on workout log view) */}
+        {/* Date Navigator (Workout tab) */}
         {activeTab === 'workout' && (
-          <div className="flex items-center bg-[#121215] border border-zinc-800 rounded-xl p-1 shadow-sm">
+          <div className="flex items-center bg-surface border border-edge rounded-lg p-0.5">
             <button
               onClick={() => shiftDate(-1)}
               aria-label="Previous Day"
-              className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition"
+              className="p-1.5 text-zinc-400 hover:text-zinc-100 hover:bg-card rounded-md transition"
               title="Previous Day"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -81,17 +85,17 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               onClick={() => setIsCalendarOpen(true)}
               aria-label="Open Month Calendar"
-              className="flex items-center gap-1.5 px-2.5 text-xs sm:text-sm font-bold text-zinc-200 hover:text-brand-400 transition"
+              className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-zinc-200 hover:text-brand-400 transition"
               title="Open Month Calendar"
             >
-              <Calendar className="w-3.5 h-3.5 text-brand-400 shrink-0" />
+              <Calendar className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
               <span>{isToday ? 'Today' : formatDateDisplay(selectedDate)}</span>
             </button>
 
             <button
               onClick={() => shiftDate(1)}
               aria-label="Next Day"
-              className="p-1.5 text-zinc-400 hover:text-white hover:bg-zinc-800 rounded-lg transition"
+              className="p-1.5 text-zinc-400 hover:text-zinc-100 hover:bg-card rounded-md transition"
               title="Next Day"
             >
               <ChevronRight className="w-4 h-4" />
@@ -99,22 +103,22 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         )}
 
-        {/* Settings Icon Button in Top Right */}
+        {/* Settings Button */}
         <button
           onClick={() => setActiveTab(activeTab === 'settings' ? 'workout' : 'settings')}
           aria-label="Settings and Backup"
-          className={`p-2.5 rounded-xl border transition shadow-sm ${
+          className={`p-2 rounded-lg border transition ${
             activeTab === 'settings'
-              ? 'bg-brand-600 border-brand-500 text-white'
-              : 'bg-[#121215] border-zinc-800 text-zinc-400 hover:text-white hover:border-zinc-700'
+              ? 'bg-brand-500 border-brand-500 text-zinc-950'
+              : 'bg-surface border-edge text-zinc-400 hover:text-zinc-100 hover:border-zinc-700'
           }`}
           title="Settings & Backup"
         >
-          <Settings className="w-5 h-5" />
+          <Settings className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Full Month Calendar View Modal */}
+      {/* Month Calendar Modal */}
       {isCalendarOpen && (
         <MonthCalendarModal
           selectedDate={selectedDate}
@@ -123,38 +127,40 @@ export const Header: React.FC<HeaderProps> = ({
         />
       )}
 
-      {/* Active Rest Timer Top Bar (Ticking down when navigating outside or back) */}
-      {timerSecondsLeft !== null && (
-        <div className="bg-[#121215] border-t border-zinc-800 px-4 py-2 flex items-center justify-between text-xs font-mono">
-          <div className="flex items-center gap-2 font-bold text-white">
-            <Bell className="w-4 h-4 text-brand-400 animate-pulse" />
-            <span className="text-zinc-400 uppercase tracking-wider text-[10px]">Rest Timer:</span>
-            <span className="text-sm font-black text-brand-400 font-mono">
-              {formatTimerTime(timerSecondsLeft)}
-            </span>
-          </div>
+      {/* Compact Active Rest Timer Bar (hidden when full timer card is already visible in-exercise) */}
+      {timerSecondsLeft !== null && !hideTimerBar && (
+        <div className="bg-surface border-t border-edge px-4 py-2">
+          <div className="max-w-3xl mx-auto flex items-center justify-between text-xs">
+            <div className="flex items-center gap-2 font-semibold text-zinc-100">
+              <Timer className="w-3.5 h-3.5 text-brand-400" />
+              <span className="text-zinc-400 uppercase tracking-wider text-[10px]">Rest</span>
+              <span className="text-sm font-bold text-brand-400 font-mono">
+                {formatTimerTime(timerSecondsLeft)}
+              </span>
+            </div>
 
-          <div className="flex items-center gap-2">
-            <button
-              onClick={onPauseToggleTimer}
-              className={`px-2.5 py-1 rounded-lg text-xs font-bold flex items-center gap-1 transition ${
-                isTimerActive
-                  ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30'
-                  : 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30'
-              }`}
-            >
-              {isTimerActive ? <Pause className="w-3.5 h-3.5" /> : <Play className="w-3.5 h-3.5 fill-current" />}
-              <span>{isTimerActive ? 'Pause' : 'Resume'}</span>
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={onPauseToggleTimer}
+                className="px-2.5 py-1 rounded-md bg-card border border-edge text-zinc-200 hover:text-white text-xs font-medium flex items-center gap-1 transition"
+              >
+                {isTimerActive ? (
+                  <Pause className="w-3 h-3" />
+                ) : (
+                  <Play className="w-3 h-3 fill-current" />
+                )}
+                <span>{isTimerActive ? 'Pause' : 'Resume'}</span>
+              </button>
 
-            <button
-              onClick={onCloseTimer}
-              className="px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 text-rose-400 border border-rose-500/30 text-xs font-bold flex items-center gap-1 transition"
-              title="Stop & Delete Timer"
-            >
-              <Square className="w-3.5 h-3.5 fill-current" />
-              <span>Stop</span>
-            </button>
+              <button
+                onClick={onCloseTimer}
+                className="px-2.5 py-1 rounded-md bg-card border border-edge text-zinc-400 hover:text-red-400 text-xs font-medium flex items-center gap-1 transition"
+                title="Stop Timer"
+              >
+                <Square className="w-3 h-3 fill-current" />
+                <span>Stop</span>
+              </button>
+            </div>
           </div>
         </div>
       )}

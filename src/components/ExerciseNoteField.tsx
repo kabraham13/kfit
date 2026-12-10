@@ -89,13 +89,13 @@ export const ExerciseNoteField: React.FC<ExerciseNoteFieldProps> = ({ date, exer
   }, []);
 
   return (
-    <div className="bg-surface border border-surfaceBorder rounded-2xl p-4 mb-6">
+    <div className="bg-surface border border-edge rounded-xl p-4 mb-6">
       <div className="flex items-center gap-2 mb-2">
-        <MessageSquare className="w-4 h-4 text-brand-400" />
-        <span className="text-[11px] font-bold uppercase tracking-wider text-slate-400">
-          Notes for this exercise today
+        <MessageSquare className="w-3.5 h-3.5 text-zinc-400" />
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-zinc-400">
+          Session Notes
         </span>
-        {isDirty && <span className="text-[10px] text-slate-500 ml-auto">saving…</span>}
+        {isDirty && <span className="text-[10px] text-zinc-500 ml-auto">saving…</span>}
       </div>
 
       <textarea
@@ -105,7 +105,7 @@ export const ExerciseNoteField: React.FC<ExerciseNoteFieldProps> = ({ date, exer
         rows={2}
         placeholder="Form cues, aches, bar or rack used…"
         aria-label="Notes for this exercise today"
-        className="w-full bg-[#090a0f] border border-surfaceBorder focus:border-brand-500 text-slate-200 placeholder:text-slate-600 text-sm px-3 py-2.5 rounded-xl outline-none transition resize-y"
+        className="w-full bg-well border border-edge focus:border-brand-500 text-zinc-200 placeholder:text-zinc-600 text-sm px-3 py-2.5 rounded-lg outline-none transition resize-y"
       />
     </div>
   );

@@ -98,12 +98,11 @@ export const SwipeToDelete: React.FC<SwipeToDeleteProps> = ({
   const revealProgress = Math.min(1, Math.abs(offset) / (width * threshold));
 
   return (
-    <div ref={containerRef} className="relative overflow-hidden rounded-2xl">
+    <div ref={containerRef} className="relative overflow-hidden rounded-xl">
       <div
         // Fully transparent at rest: set rows use translucent backgrounds
-        // (bg-emerald-950/25), so any resting opacity here bleeds red through
-        // completed sets.
-        className="absolute inset-0 flex items-center justify-end pr-6 rounded-2xl bg-rose-600"
+        // so any resting opacity here bleeds red through completed sets.
+        className="absolute inset-0 flex items-center justify-end pr-5 rounded-xl bg-red-600"
         style={{ opacity: offset < 0 ? revealProgress : 0 }}
         aria-hidden="true"
       >

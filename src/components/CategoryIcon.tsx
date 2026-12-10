@@ -1,15 +1,5 @@
 import React from 'react';
-import {
-  Shield,
-  Layers,
-  Footprints,
-  Crosshair,
-  BicepsFlexed,
-  Target,
-  Flame,
-  HeartPulse,
-  Dumbbell
-} from 'lucide-react';
+import { HeartPulse, Timer, Dumbbell } from 'lucide-react';
 
 interface CategoryIconProps {
   categoryName?: string;
@@ -18,79 +8,81 @@ interface CategoryIconProps {
   size?: 'sm' | 'md' | 'lg';
 }
 
+function getCategoryMonogram(categoryName: string, categoryId: string): string | null {
+  const key = `${categoryName} ${categoryId}`.toLowerCase();
+  if (key.includes('chest')) return 'CH';
+  if (key.includes('back')) return 'BK';
+  if (key.includes('leg')) return 'LG';
+  if (key.includes('shoulder')) return 'SH';
+  if (key.includes('bicep')) return 'BI';
+  if (key.includes('tricep')) return 'TR';
+  if (key.includes('bodyweight')) return 'BW';
+  if (key.includes('core') || key.includes('abs')) return 'CR';
+  if (key.includes('cardio')) return null;
+  if (key.includes('timed')) return null;
+  const trimmed = categoryName.trim();
+  if (trimmed.length >= 2) return trimmed.slice(0, 2).toUpperCase();
+  return null;
+}
+
+/**
+ * Clean, understated category mark: crisp 2-letter typographic monograms for
+ * muscle groups and dedicated icons for Cardio / Timed / Fallback.
+ */
 export const CategoryIcon: React.FC<CategoryIconProps> = ({
   categoryName = '',
   categoryId = '',
   className = '',
-  size = 'md'
+  size = 'md',
 }) => {
-  const nameLower = categoryName.toLowerCase();
-  const idLower = categoryId.toLowerCase();
+  const key = `${categoryName} ${categoryId}`.toLowerCase();
 
   const iconSizes = {
-    sm: 'w-4 h-4',
-    md: 'w-5 h-5',
-    lg: 'w-6 h-6'
+    sm: 'w-3.5 h-3.5',
+    md: 'w-4 h-4',
+    lg: 'w-5 h-5',
   };
 
-  const iconClass = `${iconSizes[size]} ${className}`;
+  const textSizes = {
+    sm: 'text-[10px]',
+    md: 'text-[11px]',
+    lg: 'text-xs',
+  };
 
-  if (nameLower.includes('chest') || idLower.includes('chest')) {
-    return <Shield className={`${iconClass} text-rose-400`} />;
+  if (key.includes('cardio')) {
+    return <HeartPulse className={`${iconSizes[size]} ${className}`} />;
   }
-  if (nameLower.includes('back') || idLower.includes('back')) {
-    return <Layers className={`${iconClass} text-sky-400`} />;
-  }
-  if (nameLower.includes('leg') || idLower.includes('leg')) {
-    return <Footprints className={`${iconClass} text-purple-400`} />;
-  }
-  if (nameLower.includes('shoulder') || idLower.includes('shoulder')) {
-    return <Crosshair className={`${iconClass} text-amber-400`} />;
-  }
-  if (nameLower.includes('bicep') || idLower.includes('bicep')) {
-    return <BicepsFlexed className={`${iconClass} text-emerald-400`} />;
-  }
-  if (nameLower.includes('tricep') || idLower.includes('tricep')) {
-    return <Target className={`${iconClass} text-cyan-400`} />;
-  }
-  if (nameLower.includes('abs') || nameLower.includes('bodyweight') || nameLower.includes('core')) {
-    return <Flame className={`${iconClass} text-orange-400`} />;
-  }
-  if (nameLower.includes('cardio') || idLower.includes('cardio')) {
-    return <HeartPulse className={`${iconClass} text-pink-400`} />;
+  if (key.includes('timed')) {
+    return <Timer className={`${iconSizes[size]} ${className}`} />;
   }
 
-  return <Dumbbell className={`${iconClass} text-brand-400 transform -rotate-45`} />;
+  const mono = getCategoryMonogram(categoryName, categoryId);
+  if (mono) {
+    return (
+      <span
+        className={`font-mono font-bold tracking-tight leading-none select-none ${textSizes[size]} ${className}`}
+        aria-hidden="true"
+      >
+        {mono}
+      </span>
+    );
+  }
+
+  return <Dumbbell className={`${iconSizes[size]} ${className}`} />;
 };
 
+/**
+ * Subtle, restrained badge surface. Avoids loud neon rainbow fills in favor of
+ * a cohesive dark surface with understated semantic text accents.
+ */
 export const getCategoryBadgeStyle = (categoryName: string = '', categoryId: string = '') => {
-  const nameLower = categoryName.toLowerCase();
-  const idLower = categoryId.toLowerCase();
+  const key = `${categoryName} ${categoryId}`.toLowerCase();
 
-  if (nameLower.includes('chest') || idLower.includes('chest')) {
-    return 'bg-rose-500/15 border-rose-500/30 text-rose-400';
+  if (key.includes('cardio')) {
+    return 'bg-card border-edge text-rose-400';
   }
-  if (nameLower.includes('back') || idLower.includes('back')) {
-    return 'bg-sky-500/15 border-sky-500/30 text-sky-400';
+  if (key.includes('bodyweight') || key.includes('abs') || key.includes('core')) {
+    return 'bg-card border-edge text-brand-400';
   }
-  if (nameLower.includes('leg') || idLower.includes('leg')) {
-    return 'bg-purple-500/15 border-purple-500/30 text-purple-400';
-  }
-  if (nameLower.includes('shoulder') || idLower.includes('shoulder')) {
-    return 'bg-amber-500/15 border-amber-500/30 text-amber-400';
-  }
-  if (nameLower.includes('bicep') || idLower.includes('bicep')) {
-    return 'bg-emerald-500/15 border-emerald-500/30 text-emerald-400';
-  }
-  if (nameLower.includes('tricep') || idLower.includes('tricep')) {
-    return 'bg-cyan-500/15 border-cyan-500/30 text-cyan-400';
-  }
-  if (nameLower.includes('abs') || nameLower.includes('bodyweight') || nameLower.includes('core')) {
-    return 'bg-orange-500/15 border-orange-500/30 text-orange-400';
-  }
-  if (nameLower.includes('cardio') || idLower.includes('cardio')) {
-    return 'bg-pink-500/15 border-pink-500/30 text-pink-400';
-  }
-
-  return 'bg-brand-500/15 border-brand-500/30 text-brand-400';
+  return 'bg-card border-edge text-zinc-300';
 };
