@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { initDatabaseDefaults, db } from './db';
 import { Header } from './components/Header';
-import { BottomNav } from './components/BottomNav';
 import { WorkoutLogView } from './components/WorkoutLogView';
 import { ExerciseLibraryView } from './components/ExerciseLibraryView';
 import { HistoryView } from './components/HistoryView';
@@ -215,7 +214,7 @@ export function App() {
         </div>
       )}
 
-      <BottomNav activeTab={activeTab} setActiveTab={handleSelectTab} />
+
     </div>
   );
 }

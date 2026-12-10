@@ -1,5 +1,4 @@
-import React from 'react';
-import { HeartPulse, Timer, Dumbbell } from 'lucide-react';
+import { Activity, Dumbbell, HeartPulse, Timer } from 'lucide-react';
 
 interface CategoryIconProps {
   categoryName?: string;
@@ -8,81 +7,32 @@ interface CategoryIconProps {
   size?: 'sm' | 'md' | 'lg';
 }
 
-function getCategoryMonogram(categoryName: string, categoryId: string): string | null {
-  const key = `${categoryName} ${categoryId}`.toLowerCase();
-  if (key.includes('chest')) return 'CH';
-  if (key.includes('back')) return 'BK';
-  if (key.includes('leg')) return 'LG';
-  if (key.includes('shoulder')) return 'SH';
-  if (key.includes('bicep')) return 'BI';
-  if (key.includes('tricep')) return 'TR';
-  if (key.includes('bodyweight')) return 'BW';
-  if (key.includes('core') || key.includes('abs')) return 'CR';
-  if (key.includes('cardio')) return null;
-  if (key.includes('timed')) return null;
-  const trimmed = categoryName.trim();
-  if (trimmed.length >= 2) return trimmed.slice(0, 2).toUpperCase();
-  return null;
+// Small, single-stroke muscle studies for the exercise index.
+const musclePaths = {
+  chest: 'M3 7l5-3 4 2 4-2 5 3-1 8-5 2-3-2-3 2-5-2z M12 6v9',
+  back: 'M3 5l5-1 4 3 4-3 5 1-2 8-4 7H9l-4-7z M12 7v10 M6 8l3 3m9-3-3 3',
+  shoulder: 'M3 17l2-7q3-6 7-6t7 6l2 7-4 1-2-6H9l-2 6z M8 6l1 6m7-6-1 6',
+  bicep: 'M3 17l3-9 2-4 4 1 1 3-3 1-1 4q5-4 9-1 4 2 2 6-5 4-13 2z',
+  tricep: 'M8 3q6-1 8 4l3 9-2 5-4-1-1-5-5-5z M11 7l4 7',
+  leg: 'M8 3h7l-1 7 3 3-4 7H8l4-7-5-4z',
+  core: 'M5 4l4 1h6l4-1-2 9-1 6-4 2-4-2-1-6z M12 6v12 M9 10h6m-6 4h6',
+};
+
+export function CategoryIcon({ categoryName = '', categoryId = '', className = '', size = 'md' }: CategoryIconProps) {
+  const key = `${categoryId} ${categoryName}`.toLowerCase();
+  const dimensions = { sm: 15, md: 19, lg: 23 }[size];
+  const props = { width: dimensions, height: dimensions, className, 'aria-hidden': true } as const;
+  const muscle = Object.entries(musclePaths).find(([name]) => key.includes(name));
+  if (muscle) {
+    return <svg {...props} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d={muscle[1]} /></svg>;
+  }
+  const Icon = key.includes('cardio') ? HeartPulse : key.includes('timed') ? Timer : key.includes('bodyweight') ? Activity : Dumbbell;
+  return <Icon {...props} />;
 }
 
-/**
- * Clean, understated category mark: crisp 2-letter typographic monograms for
- * muscle groups and dedicated icons for Cardio / Timed / Fallback.
- */
-export const CategoryIcon: React.FC<CategoryIconProps> = ({
-  categoryName = '',
-  categoryId = '',
-  className = '',
-  size = 'md',
-}) => {
-  const key = `${categoryName} ${categoryId}`.toLowerCase();
-
-  const iconSizes = {
-    sm: 'w-3.5 h-3.5',
-    md: 'w-4 h-4',
-    lg: 'w-5 h-5',
-  };
-
-  const textSizes = {
-    sm: 'text-[10px]',
-    md: 'text-[11px]',
-    lg: 'text-xs',
-  };
-
-  if (key.includes('cardio')) {
-    return <HeartPulse className={`${iconSizes[size]} ${className}`} />;
-  }
-  if (key.includes('timed')) {
-    return <Timer className={`${iconSizes[size]} ${className}`} />;
-  }
-
-  const mono = getCategoryMonogram(categoryName, categoryId);
-  if (mono) {
-    return (
-      <span
-        className={`font-mono font-bold tracking-tight leading-none select-none ${textSizes[size]} ${className}`}
-        aria-hidden="true"
-      >
-        {mono}
-      </span>
-    );
-  }
-
-  return <Dumbbell className={`${iconSizes[size]} ${className}`} />;
-};
-
-/**
- * Subtle, restrained badge surface. Avoids loud neon rainbow fills in favor of
- * a cohesive dark surface with understated semantic text accents.
- */
-export const getCategoryBadgeStyle = (categoryName: string = '', categoryId: string = '') => {
-  const key = `${categoryName} ${categoryId}`.toLowerCase();
-
-  if (key.includes('cardio')) {
-    return 'bg-card border-edge text-rose-400';
-  }
-  if (key.includes('bodyweight') || key.includes('abs') || key.includes('core')) {
-    return 'bg-card border-edge text-brand-400';
-  }
-  return 'bg-card border-edge text-zinc-300';
-};
+export function getCategoryBadgeStyle(categoryName = '', categoryId = '') {
+  const key = `${categoryId} ${categoryName}`.toLowerCase();
+  if (key.includes('cardio')) return 'bg-[#382d28] border-[#544035] text-[#e6b697]';
+  if (/back|leg|core|bodyweight/.test(key)) return 'bg-[#263532] border-[#394b46] text-[#a6cdc0]';
+  return 'bg-[#323829] border-[#454c39] text-[#d1ddac]';
+}

@@ -266,6 +266,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-4 pb-28 space-y-5 animate-fade-in">
+      <h1 className="page-title">Settings</h1>
       {/* Preferences Section */}
       <div className="bg-surface border border-edge rounded-xl p-4 space-y-3">
         <div className="flex items-center gap-2.5 pb-2 border-b border-edge">

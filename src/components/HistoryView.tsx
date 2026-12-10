@@ -189,6 +189,7 @@ export const HistoryView: React.FC<HistoryViewProps> = ({
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-4 pb-28">
+      <h1 className="page-title">History</h1>
       {/* Exercise Picker */}
       <div className="bg-surface border border-edge rounded-xl p-4 mb-5">
         <label

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Dumbbell, List, TrendingUp } from 'lucide-react';
+import { NotebookPen, Layers3, ChartNoAxesColumnIncreasing } from 'lucide-react';
 
 interface BottomNavProps {
   activeTab: 'workout' | 'library' | 'history' | 'settings';
@@ -16,32 +16,28 @@ export const BottomNav: React.FC<BottomNavProps> = ({
     aria: string;
     Icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { id: 'workout', label: 'Log', aria: 'Workout Log Tab', Icon: Dumbbell },
-    { id: 'library', label: 'Exercises', aria: 'Exercise Library Tab', Icon: List },
-    { id: 'history', label: 'History', aria: 'Workout History Tab', Icon: TrendingUp },
+    { id: 'workout', label: 'Workout log', aria: 'Workout Log Tab', Icon: NotebookPen },
+    { id: 'library', label: 'Exercises', aria: 'Exercise Library Tab', Icon: Layers3 },
+    { id: 'history', label: 'History', aria: 'Workout History Tab', Icon: ChartNoAxesColumnIncreasing },
   ];
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-40 bg-canvas/95 backdrop-blur-md border-t border-edge px-4 py-1.5">
-      <nav className="max-w-md mx-auto flex items-center justify-around">
-        {items.map(({ id, label, aria, Icon }) => {
-          const active = activeTab === id;
-          return (
-            <button
-              key={id}
-              onClick={() => setActiveTab(id)}
-              aria-label={aria}
-              aria-current={active ? 'page' : undefined}
-              className={`flex flex-col items-center gap-1 py-1.5 px-6 rounded-lg transition ${
-                active ? 'text-brand-400' : 'text-zinc-500 hover:text-zinc-200'
-              }`}
-            >
-              <Icon className="w-5 h-5" />
-              <span className="text-[11px] font-medium tracking-tight">{label}</span>
-            </button>
-          );
-        })}
-      </nav>
-    </div>
+    <nav className="main-nav" aria-label="Main navigation">
+      {items.map(({ id, label, aria, Icon }) => {
+        const active = activeTab === id;
+        return (
+          <button
+            key={id}
+            onClick={() => setActiveTab(id)}
+            aria-label={aria}
+            aria-current={active ? 'page' : undefined}
+            className="nav-item"
+          >
+            <Icon className="w-5 h-5" />
+            <span className="text-[11px] font-medium tracking-tight">{label}</span>
+          </button>
+        );
+      })}
+    </nav>
   );
 };

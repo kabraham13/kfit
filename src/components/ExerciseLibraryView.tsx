@@ -35,7 +35,7 @@ export const ExerciseLibraryView: React.FC<ExerciseLibraryViewProps> = ({
     <div className="max-w-3xl mx-auto px-4 py-4 pb-28">
       <div className="flex items-center justify-between mb-4">
         <div>
-          <h2 className="text-lg font-bold text-zinc-100">Exercises</h2>
+          <h1 className="page-title">Exercises</h1>
           <p className="text-xs text-zinc-500">
             Tap to view history · pencil to edit type or name
           </p>
@@ -93,7 +93,7 @@ export const ExerciseLibraryView: React.FC<ExerciseLibraryViewProps> = ({
       </div>
 
       {/* Exercise Rows */}
-      <div className="space-y-2">
+      <div className="library-grid">
         {filteredExercises?.map((ex) => {
           const badgeStyle = getCategoryBadgeStyle(ex.categoryName, ex.categoryId);
           const type = trackingTypeOf(ex);

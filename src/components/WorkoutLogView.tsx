@@ -18,6 +18,7 @@ import {
   MessageSquare,
 } from 'lucide-react';
 import { checkAndCelebratePR } from '../utils/prCalculator';
+import { WeightIllustration } from './WeightIllustration';
 import { ExerciseSelectorView } from './ExerciseSelectorView';
 import { SwipeToDelete } from './SwipeToDelete';
 import { CategoryIcon, getCategoryBadgeStyle } from './CategoryIcon';
@@ -1071,180 +1072,187 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
   // -------------------------------------------------------------
   // MAIN MODE: DAILY WORKOUT OVERVIEW
   // -------------------------------------------------------------
+  const completedSets = workoutSets?.filter(set => set.isCompleted).length ?? 0;
+  const dateLabel = parseLocalDate(selectedDate).toLocaleDateString('en-US', {
+    weekday: 'long', month: 'short', day: 'numeric',
+  });
   return (
-    <div className="max-w-3xl mx-auto px-4 py-4 pb-28">
-      {/* Weekly Activity Strip */}
-      <div className="bg-surface border border-edge rounded-xl p-4 mb-5">
-        <div className="flex items-center justify-between gap-3 mb-3.5">
-          <div>
-            <div className="text-lg font-bold text-zinc-100 leading-tight">
-              <span className="font-mono">{workoutsThisWeek}</span>{' '}
-              {workoutsThisWeek === 1 ? 'Workout' : 'Workouts'}
-            </div>
-            <div className="text-xs text-zinc-500 mt-0.5">This week</div>
-          </div>
-
-          <button
-            onClick={() => setIsCalendarOpen(true)}
-            aria-label="Open Month Calendar"
-            className="shrink-0 px-3 py-2 rounded-lg bg-card border border-edge hover:border-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 transition"
-          >
-            <CalendarIcon className="w-3.5 h-3.5 text-zinc-400" />
-            <span>Month</span>
-          </button>
-        </div>
-
-        <div className="grid grid-cols-7 gap-1.5 pt-3 border-t border-edge">
-          {weekDays.map((day) => (
-            <button
-              key={day.dateStr}
-              onClick={() => onSelectDate(day.dateStr)}
-              aria-label={`Select ${day.dayName} ${day.dayNum}`}
-              className={`py-2 px-1 rounded-lg flex flex-col items-center justify-center transition border ${
-                day.isSelected
-                  ? 'bg-brand-500 border-brand-500 text-zinc-950 font-bold'
-                  : day.hasWorkout
-                  ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:border-emerald-400'
-                  : 'bg-well border-edge text-zinc-400 hover:border-zinc-700'
-              }`}
-            >
-              <span className="text-[10px] font-semibold uppercase opacity-75">
-                {day.dayName}
-              </span>
-              <span className="text-xs font-bold mt-0.5 font-mono">{day.dayNum}</span>
-              <div className="mt-1">
-                <div
-                  className={`w-1.5 h-1.5 rounded-full ${
-                    day.isSelected
-                      ? day.hasWorkout
-                        ? 'bg-zinc-950'
-                        : 'bg-zinc-950/30'
-                      : day.hasWorkout
-                      ? 'bg-emerald-400'
-                      : 'bg-zinc-800'
-                  }`}
-                />
-              </div>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {isCalendarOpen && (
-        <MonthCalendarModal
-          selectedDate={selectedDate}
-          onSelectDate={onSelectDate}
-          onClose={() => setIsCalendarOpen(false)}
-        />
-      )}
-
-      {/* Daily Exercises Overview */}
-      {Array.from(exerciseGroupMap.entries()).length === 0 ? (
-        <div className="text-center py-12 px-4 bg-surface border border-edge rounded-xl">
-          <div className="w-12 h-12 rounded-xl bg-card border border-edge text-zinc-400 flex items-center justify-center mx-auto mb-3.5">
-            <Dumbbell className="w-5 h-5" />
-          </div>
-          <h3 className="text-base font-semibold text-zinc-100 mb-1">
-            No workout logged
-          </h3>
-          <p className="text-zinc-500 text-xs max-w-xs mx-auto mb-5">
-            Pick an exercise to start logging sets for this date.
+    <div className="overview shell-width mx-auto px-4 pb-28">
+      <section className="log-hero">
+        <div className="log-heading">
+          <p className="hero-date"><span aria-hidden="true" />{dateLabel}</p>
+          <h1>Workout log</h1>
+          <p className="hero-stats">
+            <span><strong>{exerciseGroupMap.size}</strong> {exerciseGroupMap.size === 1 ? 'exercise' : 'exercises'}</span>
+            <span><strong>{completedSets}</strong> {completedSets === 1 ? 'set' : 'sets'} done</span>
           </p>
-          <button
-            onClick={openAddExerciseCategories}
-            className="px-4 py-2.5 rounded-lg bg-brand-500 hover:bg-brand-400 text-zinc-950 font-semibold text-sm inline-flex items-center gap-1.5 transition"
-          >
-            <Plus className="w-4 h-4 stroke-[2.5]" />
-            <span>Add Exercise</span>
-          </button>
         </div>
-      ) : (
-        <div className="space-y-2.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500 px-0.5 flex items-center justify-between">
-            <span>Today’s Exercises</span>
-            <span>Tap to log</span>
-          </div>
+        <div className="hero-art" aria-hidden="true"><WeightIllustration /></div>
+      </section>
 
-          {Array.from(exerciseGroupMap.entries()).map(([exerciseId, sets]) => {
-            const exInfo = exercises?.find((e) => e.id === exerciseId);
-            const type = exInfo ? trackingTypeOf(exInfo) : 'weight_reps';
-            const completedCount = sets.filter((s) => s.isCompleted).length;
-            const badgeStyle = getCategoryBadgeStyle(exInfo?.categoryName, exInfo?.categoryId);
+      <div className="overview-grid">
+        <section className="week-panel">
+          <div className="flex items-center justify-between gap-3 mb-5">
+            <div>
+              <h2 className="section-title">Weekly activity</h2>
+              <p className="text-xs text-zinc-400 mt-1">{workoutsThisWeek} {workoutsThisWeek === 1 ? 'workout' : 'workouts'} this week</p>
+            </div>
 
-            let statSummary = '';
-            if (type === 'cardio') {
-              const maxDist = Math.max(...sets.map((s) => s.distance || 0));
-              if (maxDist > 0) statSummary = `${maxDist} ${distanceUnitShort(distanceUnit)}`;
-            } else if (type === 'time') {
-              const maxSec = Math.max(...sets.map((s) => s.timeSeconds || 0));
-              if (maxSec > 0) statSummary = `best ${formatDuration(maxSec)}`;
-            } else if (type === 'bodyweight_reps') {
-              const maxReps = Math.max(...sets.map((s) => s.reps || 0));
-              if (maxReps > 0) statSummary = `max ${maxReps} reps`;
-            } else {
-              const maxW = Math.max(...sets.map((s) => s.weight || 0));
-              if (maxW > 0) statSummary = `${maxW} ${weightUnit} max`;
-            }
-
-            return (
-              <button
-                key={exerciseId}
-                onClick={() => openInExercise(exerciseId)}
-                className="w-full text-left bg-surface border border-edge hover:border-zinc-700 rounded-xl p-3.5 flex items-center justify-between transition group"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <div
-                    className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${badgeStyle}`}
-                  >
-                    <CategoryIcon
-                      categoryName={exInfo?.categoryName}
-                      categoryId={exInfo?.categoryId}
-                      size="md"
-                    />
-                  </div>
-                  <div className="min-w-0">
-                    <div className="font-semibold text-zinc-100 text-sm group-hover:text-brand-400 transition truncate">
-                      {exInfo?.name || sets[0]?.exerciseName}
-                    </div>
-                    <div className="text-xs text-zinc-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
-                      <span>{exInfo?.categoryName || 'General'}</span>
-                      <span>·</span>
-                      <span
-                        className={
-                          completedCount === sets.length && sets.length > 0
-                            ? 'text-emerald-400 font-medium'
-                            : 'text-zinc-400'
-                        }
-                      >
-                        {completedCount}/{sets.length} sets
-                      </span>
-                      {statSummary && (
-                        <>
-                          <span>·</span>
-                          <span className="font-mono text-zinc-300">{statSummary}</span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                <ChevronRight className="w-4 h-4 text-zinc-600 group-hover:text-zinc-300 transition shrink-0" />
-              </button>
-            );
-          })}
-
-          <div className="pt-2">
             <button
-              onClick={openAddExerciseCategories}
-              className="w-full py-3 rounded-xl bg-surface border border-edge hover:border-brand-500/50 text-zinc-200 hover:text-brand-400 font-semibold text-sm flex items-center justify-center gap-1.5 transition"
+              onClick={() => setIsCalendarOpen(true)}
+              aria-label="Open Month Calendar"
+              className="shrink-0 px-3 py-2 rounded-lg bg-card border border-edge hover:border-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 transition"
             >
-              <Plus className="w-4 h-4 text-brand-400" />
-              <span>Add Exercise</span>
+              <CalendarIcon className="w-3.5 h-3.5 text-zinc-400" />
+              <span>Month</span>
             </button>
           </div>
-        </div>
-      )}
 
+          <div className="grid grid-cols-7 gap-1.5">
+            {weekDays.map((day) => (
+              <button
+                key={day.dateStr}
+                onClick={() => onSelectDate(day.dateStr)}
+                aria-label={`Select ${parseLocalDate(day.dateStr).toLocaleDateString('en-US', { dateStyle: 'full' })}`}
+                aria-pressed={day.isSelected}
+                className={`py-2 px-1 rounded-lg flex flex-col items-center justify-center transition border ${
+                  day.isSelected
+                    ? 'bg-brand-500 border-brand-500 text-zinc-950 font-bold'
+                    : day.hasWorkout
+                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:border-emerald-400'
+                    : 'bg-well border-edge text-zinc-400 hover:border-zinc-700'
+                }`}
+              >
+                <span className="text-[10px] font-semibold uppercase opacity-75">
+                  {day.dayName}
+                </span>
+                <span className="text-base font-bold mt-1 font-mono">{day.dayNum}</span>
+                <div className="mt-1">
+                  <div
+                    className={`w-1.5 h-1.5 rounded-full ${
+                      day.isSelected
+                        ? day.hasWorkout
+                          ? 'bg-zinc-950'
+                          : 'bg-zinc-950/30'
+                        : day.hasWorkout
+                        ? 'bg-emerald-400'
+                        : 'bg-zinc-800'
+                    }`}
+                  />
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {isCalendarOpen && (
+          <MonthCalendarModal
+            selectedDate={selectedDate}
+            onSelectDate={onSelectDate}
+            onClose={() => setIsCalendarOpen(false)}
+          />
+        )}
+
+        {/* Daily Exercises Overview */}
+        <section className="session-panel">
+          <h2 className="section-title">Session exercises</h2>
+          {exerciseGroupMap.size === 0 ? (
+            <div className="empty-session">
+              <div className="empty-glyph"><Dumbbell aria-hidden="true" size={21} /></div>
+              <h3 className="text-base font-semibold text-zinc-100">No exercises yet</h3>
+              <p className="text-zinc-400 text-sm mt-1 mb-4">Add your first exercise to start logging sets.</p>
+              <button
+                onClick={openAddExerciseCategories}
+                className="px-4 py-2.5 rounded-lg bg-brand-500 hover:bg-brand-400 text-zinc-950 font-semibold text-sm inline-flex items-center gap-1.5 transition"
+              >
+                <Plus className="w-4 h-4 stroke-[2.5]" />
+                <span>Add Exercise</span>
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2.5">
+              {Array.from(exerciseGroupMap.entries()).map(([exerciseId, sets]) => {
+                const exInfo = exercises?.find((e) => e.id === exerciseId);
+                const type = exInfo ? trackingTypeOf(exInfo) : 'weight_reps';
+                const completedCount = sets.filter((s) => s.isCompleted).length;
+                const badgeStyle = getCategoryBadgeStyle(exInfo?.categoryName, exInfo?.categoryId);
+
+                let statSummary = '';
+                if (type === 'cardio') {
+                  const maxDist = Math.max(...sets.map((s) => s.distance || 0));
+                  if (maxDist > 0) statSummary = `${maxDist} ${distanceUnitShort(distanceUnit)}`;
+                } else if (type === 'time') {
+                  const maxSec = Math.max(...sets.map((s) => s.timeSeconds || 0));
+                  if (maxSec > 0) statSummary = `best ${formatDuration(maxSec)}`;
+                } else if (type === 'bodyweight_reps') {
+                  const maxReps = Math.max(...sets.map((s) => s.reps || 0));
+                  if (maxReps > 0) statSummary = `max ${maxReps} reps`;
+                } else {
+                  const maxW = Math.max(...sets.map((s) => s.weight || 0));
+                  if (maxW > 0) statSummary = `${maxW} ${weightUnit} max`;
+                }
+
+                return (
+                  <button
+                    key={exerciseId}
+                    onClick={() => openInExercise(exerciseId)}
+                    className="w-full text-left bg-surface border border-edge hover:border-zinc-700 rounded-xl p-3.5 flex items-center justify-between transition group"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${badgeStyle}`}
+                      >
+                        <CategoryIcon
+                          categoryName={exInfo?.categoryName}
+                          categoryId={exInfo?.categoryId}
+                          size="md"
+                        />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-semibold text-zinc-100 text-sm group-hover:text-brand-400 transition truncate">
+                          {exInfo?.name || sets[0]?.exerciseName}
+                        </div>
+                        <div className="text-xs text-zinc-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                          <span>{exInfo?.categoryName || 'General'}</span>
+                          <span>·</span>
+                          <span
+                            className={
+                              completedCount === sets.length && sets.length > 0
+                                ? 'text-emerald-400 font-medium'
+                                : 'text-zinc-400'
+                            }
+                          >
+                            {completedCount}/{sets.length} sets
+                          </span>
+                          {statSummary && (
+                            <>
+                              <span>·</span>
+                              <span className="font-mono text-zinc-300">{statSummary}</span>
+                            </>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+
+                    <ChevronRight className="w-4 h-4 text-zinc-600 group-hover:text-zinc-300 transition shrink-0" />
+                  </button>
+                );
+              })}
+
+              <div className="pt-2">
+                <button
+                  onClick={openAddExerciseCategories}
+                  className="w-full py-3 rounded-xl bg-surface border border-edge hover:border-brand-500/50 text-zinc-200 hover:text-brand-400 font-semibold text-sm flex items-center justify-center gap-1.5 transition"
+                >
+                  <Plus className="w-4 h-4 text-brand-400" />
+                  <span>Add Exercise</span>
+                </button>
+              </div>
+            </div>
+          )}
+
+        </section>
+      </div>
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );

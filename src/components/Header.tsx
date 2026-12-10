@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Settings, Calendar, ChevronLeft, ChevronRight, Pause, Play, Square, Timer } from 'lucide-react';
+import { BottomNav } from './BottomNav';
 import { MonthCalendarModal } from './MonthCalendarModal';
 import { parseLocalDate, toLocalISODate, todayISO } from '../utils/date';
 
@@ -56,8 +57,8 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <>
-    <header className="sticky top-0 z-30 bg-canvas/95 backdrop-blur-md border-b border-edge">
-      <div className="max-w-3xl mx-auto px-4 h-14 flex items-center justify-between gap-2">
+    <header className="sticky top-0 z-30 bg-canvas border-b border-edge">
+      <div className="header-row shell-width mx-auto px-4 h-16 flex items-center justify-between gap-2">
         {/* Brand Wordmark */}
         <button
           onClick={onGoHome}
@@ -65,15 +66,14 @@ export const Header: React.FC<HeaderProps> = ({
           title="Today's workout"
           className="flex items-center gap-2 rounded-lg transition hover:opacity-80 active:scale-95"
         >
-          <span className="w-2 h-2 rounded-sm bg-brand-500 shrink-0" aria-hidden="true" />
-          <h1 className="text-lg font-bold tracking-tight text-zinc-100">
-            kfit
-          </h1>
+          <img src={`${import.meta.env.BASE_URL}favicon.svg`} alt="" className="brand-mark" />
+          <span className="wordmark">kfit</span>
         </button>
+        <BottomNav activeTab={activeTab} setActiveTab={setActiveTab} />
 
         {/* Date Navigator (Workout tab) */}
         {activeTab === 'workout' && (
-          <div className="flex items-center bg-surface border border-edge rounded-lg p-0.5">
+          <div className="ml-auto flex items-center bg-surface border border-edge rounded-lg p-0.5">
             <button
               onClick={() => shiftDate(-1)}
               aria-label="Previous Day"
@@ -122,7 +122,7 @@ export const Header: React.FC<HeaderProps> = ({
       {/* Compact Active Rest Timer Bar (hidden when full timer card is already visible in-exercise) */}
       {timerSecondsLeft !== null && !hideTimerBar && (
         <div className="bg-surface border-t border-edge px-4 py-2">
-          <div className="max-w-3xl mx-auto flex items-center justify-between text-xs">
+          <div className="shell-width mx-auto flex items-center justify-between text-xs">
             <div className="flex items-center gap-2 font-semibold text-zinc-100">
               <Timer className="w-3.5 h-3.5 text-brand-400" />
               <span className="text-zinc-400 uppercase tracking-wider text-[10px]">Rest</span>

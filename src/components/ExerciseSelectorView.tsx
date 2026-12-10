@@ -61,6 +61,7 @@ export const ExerciseSelectorView: React.FC<ExerciseSelectorViewProps> = ({
 
   return (
     <div className="max-w-3xl mx-auto px-4 py-4 pb-28 animate-fade-in">
+      <h1 className="page-title">Add exercise</h1>
       {/* Top Navigation */}
       <div className="flex items-center justify-between mb-4 pb-3 border-b border-edge">
         <button

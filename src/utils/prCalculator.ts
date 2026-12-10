@@ -154,7 +154,7 @@ export async function checkAndCelebratePR(
       particleCount: 70,
       spread: 65,
       origin: { y: 0.72 },
-      colors: ['#f59e0b', '#fbbf24', '#22c55e', '#f4f4f5'],
+      colors: ['#d5ee82', '#e4f79f', '#76c5b5', '#f4f4f5'],
     });
   }
 

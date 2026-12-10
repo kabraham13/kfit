@@ -1,22 +1,11 @@
 import sharp from 'sharp';
-import fs from 'fs';
-import path from 'path';
+import { readFile } from 'node:fs/promises';
 
-async function generateIcons() {
-  const svgPath = path.resolve('public/favicon.svg');
-  const svgBuffer = fs.readFileSync(svgPath);
-
-  await sharp(svgBuffer)
-    .resize(192, 192)
-    .png()
-    .toFile('public/pwa-192.png');
-
-  await sharp(svgBuffer)
-    .resize(512, 512)
-    .png()
-    .toFile('public/pwa-512.png');
-
-  console.log('Successfully generated pwa-192.png and pwa-512.png!');
+const source = await readFile('public/favicon.svg', 'utf8');
+for (const size of [192, 512]) {
+  await sharp(Buffer.from(source)).resize(size).png().toFile(`public/pwa-${size}.png`);
 }
 
-generateIcons().catch(console.error);
+// Android uses the alpha channel for its notification silhouette.
+const badge = source.replace(/<rect[^>]*\/>/, '').replace('#1b251c', '#ffffff');
+await sharp(Buffer.from(badge)).resize(96).png().toFile('public/badge-96.png');
