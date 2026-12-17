@@ -8,8 +8,7 @@ import {
 } from '../utils/timer';
 
 interface HoldStopwatchProps {
-  /** Called when the user taps "Log Xs" to record the timed hold into the active set. */
-  onLogSeconds: (seconds: number) => void;
+  onLogSeconds: (seconds: number) => Promise<void>;
 }
 
 const COUNTDOWN_PRESETS = [30, 45, 60, 90, 120];
@@ -24,10 +23,13 @@ export const HoldStopwatch: React.FC<HoldStopwatchProps> = ({ onLogSeconds }) =>
   const [elapsedMs, setElapsedMs] = useState<number>(0);
   const [isRunning, setIsRunning] = useState<boolean>(false);
   const [justFinished, setJustFinished] = useState<boolean>(false);
+  const [isLogging, setIsLogging] = useState(false);
+  const [logError, setLogError] = useState(false);
 
   const startedAtRef = useRef<number | null>(null);
   const accumulatedMsRef = useRef<number>(0);
   const finishedRef = useRef<boolean>(false);
+  const loggingRef = useRef(false);
 
   useEffect(() => {
     if (!isRunning) return;
@@ -66,6 +68,10 @@ export const HoldStopwatch: React.FC<HoldStopwatchProps> = ({ onLogSeconds }) =>
     if (isRunning) {
       if (startedAtRef.current !== null) {
         accumulatedMsRef.current += Date.now() - startedAtRef.current;
+        if (mode === 'countdown') {
+          accumulatedMsRef.current = Math.min(accumulatedMsRef.current, targetSeconds * 1000);
+        }
+        setElapsedMs(accumulatedMsRef.current);
         startedAtRef.current = null;
       }
       setIsRunning(false);
@@ -89,6 +95,7 @@ export const HoldStopwatch: React.FC<HoldStopwatchProps> = ({ onLogSeconds }) =>
     finishedRef.current = false;
     setJustFinished(false);
     setElapsedMs(0);
+    setLogError(false);
   };
 
   const handleSwitchMode = (nextMode: 'stopwatch' | 'countdown') => {
@@ -116,11 +123,29 @@ export const HoldStopwatch: React.FC<HoldStopwatchProps> = ({ onLogSeconds }) =>
       ? Math.min(100, (elapsedMs / (targetSeconds * 1000)) * 100)
       : 0;
 
-  const handleLog = () => {
-    const logged = Math.max(1, elapsedSeconds);
-    if (isRunning) handleToggle();
-    onLogSeconds(logged);
-    handleReset();
+  const handleLog = async () => {
+    if (loggingRef.current) return;
+    const startedAt = startedAtRef.current;
+    const elapsed = accumulatedMsRef.current + (startedAt === null ? 0 : Date.now() - startedAt);
+    if (elapsed < 500) return;
+    const holdMs = mode === 'countdown' ? Math.min(elapsed, targetSeconds * 1000) : elapsed;
+    loggingRef.current = true;
+    setIsLogging(true);
+    setLogError(false);
+    startedAtRef.current = null;
+    accumulatedMsRef.current = holdMs;
+    setElapsedMs(holdMs);
+    setIsRunning(false);
+
+    try {
+      await onLogSeconds(Math.round(holdMs / 1000));
+      handleReset();
+    } catch {
+      setLogError(true);
+    } finally {
+      loggingRef.current = false;
+      setIsLogging(false);
+    }
   };
 
   return (
@@ -130,10 +155,11 @@ export const HoldStopwatch: React.FC<HoldStopwatchProps> = ({ onLogSeconds }) =>
       }`}
     >
       {/* Mode switcher */}
-      <div className="flex items-center justify-between gap-2 mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
         <div className="inline-flex bg-well border border-edge rounded-lg p-0.5">
           <button
             type="button"
+            disabled={isLogging}
             onClick={() => handleSwitchMode('stopwatch')}
             className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition ${
               mode === 'stopwatch'
@@ -146,6 +172,7 @@ export const HoldStopwatch: React.FC<HoldStopwatchProps> = ({ onLogSeconds }) =>
           </button>
           <button
             type="button"
+            disabled={isLogging}
             onClick={() => handleSwitchMode('countdown')}
             className={`px-2.5 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition ${
               mode === 'countdown'
@@ -164,6 +191,7 @@ export const HoldStopwatch: React.FC<HoldStopwatchProps> = ({ onLogSeconds }) =>
               <button
                 key={preset}
                 type="button"
+                disabled={isLogging}
                 onClick={() => {
                   handleReset();
                   setTargetSeconds(preset);
@@ -220,6 +248,7 @@ export const HoldStopwatch: React.FC<HoldStopwatchProps> = ({ onLogSeconds }) =>
           {elapsedMs > 0 && (
             <button
               type="button"
+              disabled={isLogging}
               onClick={handleReset}
               aria-label="Reset hold timer"
               className="p-2.5 rounded-lg bg-card border border-edge text-zinc-400 hover:text-zinc-100 transition"
@@ -230,6 +259,7 @@ export const HoldStopwatch: React.FC<HoldStopwatchProps> = ({ onLogSeconds }) =>
 
           <button
             type="button"
+            disabled={isLogging}
             onClick={handleToggle}
             className={`px-3.5 py-2.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition ${
               isRunning
@@ -245,7 +275,7 @@ export const HoldStopwatch: React.FC<HoldStopwatchProps> = ({ onLogSeconds }) =>
             ) : (
               <>
                 <Play className="w-4 h-4 fill-current" />
-                <span>{elapsedMs > 0 ? 'Resume' : 'Start'}</span>
+                <span>{elapsedMs > 0 && !justFinished ? 'Resume' : 'Start'}</span>
               </>
             )}
           </button>
@@ -253,15 +283,18 @@ export const HoldStopwatch: React.FC<HoldStopwatchProps> = ({ onLogSeconds }) =>
           {elapsedSeconds > 0 && (
             <button
               type="button"
+              disabled={isLogging}
               onClick={handleLog}
-              className="px-3 py-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold flex items-center gap-1 transition"
+              aria-label={`Log ${elapsedSeconds} seconds`}
+              className="px-3 py-2.5 rounded-lg bg-brand-500 hover:bg-brand-400 text-zinc-950 text-xs font-semibold flex items-center gap-1 disabled:opacity-60 transition"
             >
               <Check className="w-4 h-4 stroke-[2.5]" />
-              <span className="font-mono">{elapsedSeconds}s</span>
+              <span className="whitespace-nowrap">{isLogging ? 'Saving…' : `Log ${elapsedSeconds}s`}</span>
             </button>
           )}
         </div>
       </div>
+      {logError && <p role="alert" className="mt-2 text-xs text-red-300">Couldn’t save the hold. Tap Log to retry.</p>}
     </div>
   );
 };

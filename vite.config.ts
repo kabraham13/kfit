@@ -30,8 +30,8 @@ export default defineConfig({
         start_url: '/kfit/',
         scope: '/kfit/',
         description: 'Minimal, fast, offline-first workout tracker',
-        theme_color: '#141815',
-        background_color: '#141815',
+        theme_color: '#151419',
+        background_color: '#151419',
         display: 'standalone',
         orientation: 'portrait',
         icons: [

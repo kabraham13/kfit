@@ -15,7 +15,13 @@
 export interface AppHistoryState {
   depth: number;
   appRoot?: boolean;
-  tab?: string;
+  tab?: 'workout' | 'library' | 'history' | 'settings';
+  date?: string;
+  historyExerciseId?: string | null;
+  filter?: string | null;
+  query?: string;
+  scrollY?: number;
+  sheet?: 'repeat' | 'summary';
   subViewType?: string;
   [key: string]: unknown;
 }
@@ -26,19 +32,43 @@ export function currentDepth(): number {
   return typeof state?.depth === 'number' ? state.depth : 0;
 }
 
-export function pushAppState(state: Record<string, unknown>) {
-  window.history.pushState({ ...state, depth: currentDepth() + 1 }, '');
+export function currentEntry(): Partial<AppHistoryState> {
+  return window.history.state ?? {};
+}
+
+/** Update the current entry without creating extra Back steps for each filter or day. */
+export function updateEntry(state: Partial<AppHistoryState>) {
+  window.history.replaceState({ ...currentEntry(), ...state }, '');
+}
+
+export function pushAppState(state: Partial<AppHistoryState>) {
+  updateEntry({ scrollY: window.scrollY });
+  window.history.pushState({ date: currentEntry().date, ...state, depth: currentDepth() + 1 }, '');
+  if (!state.sheet) window.scrollTo(0, 0);
 }
 
 /** Rewrites the current entry, keeping its place in the stack. */
 export function replaceAppState(state: Record<string, unknown>) {
-  window.history.replaceState({ ...state, depth: currentDepth() }, '');
+  window.history.replaceState({ date: currentEntry().date, ...state, depth: currentDepth() }, '');
+  window.scrollTo(0, 0);
 }
 
 /** Establishes the root and the first real entry. Call once, on mount. */
-export function anchorHistory(rootTab: string) {
+export function anchorHistory(rootTab: string, date: string) {
   window.history.replaceState({ appRoot: true, depth: 0 }, '');
-  window.history.pushState({ tab: rootTab, depth: 1 }, '');
+  window.history.pushState({ tab: rootTab, date, depth: 1 }, '');
+}
+
+/** The list may not have its full height until the IndexedDB query resolves. */
+export function restoreScroll(y: number) {
+  window.scrollTo(0, y);
+  if (y <= window.scrollY) return;
+  const observer = new ResizeObserver(() => {
+    window.scrollTo(0, y);
+    if (window.scrollY >= y) observer.disconnect();
+  });
+  observer.observe(document.body);
+  window.setTimeout(() => observer.disconnect(), 750);
 }
 
 /**

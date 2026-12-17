@@ -14,9 +14,9 @@ interface ExerciseProgressChartProps {
   unit: string;
 }
 
-const SERIES_PRIMARY = '#d5ee82';
-const SERIES_SECONDARY = '#76c5b5';
-const SURFACE = '#1e241f';
+const SERIES_PRIMARY = '#debee9';
+const SERIES_SECONDARY = '#a6c9eb';
+const SURFACE = '#242229';
 
 const PAD_LEFT = 44;
 const PAD_RIGHT = 16;
@@ -158,7 +158,7 @@ export const ExerciseProgressChart: React.FC<ExerciseProgressChartProps> = ({
               y1={yFor(v)}
               x2={w - PAD_RIGHT}
               y2={yFor(v)}
-              stroke="#394139"
+              stroke="#3d3845"
               strokeWidth={1}
             />
             <text
@@ -280,7 +280,7 @@ export const ExerciseProgressChart: React.FC<ExerciseProgressChartProps> = ({
             {hasSecondary && active.secondary !== undefined && (
               <>
                 <span className="text-zinc-600">·</span>
-                <span className="text-emerald-400 font-mono">
+                <span className="text-secondary font-mono">
                   {secondaryLabel} {active.secondary} {unit}
                 </span>
               </>

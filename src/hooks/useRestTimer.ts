@@ -18,6 +18,12 @@ import {
 
 const STORAGE_KEY = 'kfit.restTimer';
 
+export interface RestTimerOwner {
+  date: string;
+  exerciseId: string;
+  setId: number;
+}
+
 interface PersistedTimer {
   total: number;
   /** Epoch ms the timer fires at. Null while paused. */
@@ -25,6 +31,7 @@ interface PersistedTimer {
   /** Seconds remaining while paused. Null while running. */
   remaining: number | null;
   fired: boolean;
+  owner?: RestTimerOwner;
 }
 
 function readPersisted(): PersistedTimer | null {
@@ -62,6 +69,7 @@ export function useRestTimer(defaultTimerSec: number) {
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [totalSeconds, setTotalSeconds] = useState<number>(defaultTimerSec);
   const [isActive, setIsActive] = useState<boolean>(false);
+  const [finishedOwner, setFinishedOwner] = useState<RestTimerOwner | null>(null);
 
   // Deadline is the source of truth: the countdown is computed from the wall
   // clock, so a frozen/throttled background tab still shows the correct time
@@ -69,6 +77,7 @@ export function useRestTimer(defaultTimerSec: number) {
   const endsAtRef = useRef<number | null>(null);
   const firedRef = useRef<boolean>(false);
   const totalRef = useRef<number>(defaultTimerSec);
+  const ownerRef = useRef<RestTimerOwner | null>(null);
   // Last value pushed to the ongoing notification, so we re-post every 15s
   // rather than every 1s to prevent Chrome from rate-limiting background IPC.
   const lastNotifiedSecondRef = useRef<number | null>(null);
@@ -79,6 +88,7 @@ export function useRestTimer(defaultTimerSec: number) {
       endsAt: endsAtRef.current,
       remaining,
       fired: firedRef.current,
+      owner: ownerRef.current ?? undefined,
     });
   }, []);
 
@@ -107,6 +117,8 @@ export function useRestTimer(defaultTimerSec: number) {
 
     if (remaining === 0) {
       fireAlert();
+      setFinishedOwner(ownerRef.current);
+      ownerRef.current = null;
       setIsActive(false);
       endsAtRef.current = null;
       lastNotifiedSecondRef.current = null;
@@ -129,7 +141,7 @@ export function useRestTimer(defaultTimerSec: number) {
       lastNotifiedSecondRef.current = remaining;
       void showOngoingTimerNotification(remaining);
     }
-  }, [fireAlert, persist]);
+  }, [fireAlert]);
 
   // Restore an in-flight timer after a reload or an app cold start.
   useEffect(() => {
@@ -144,6 +156,7 @@ export function useRestTimer(defaultTimerSec: number) {
       const remaining = Math.ceil((saved.endsAt - Date.now()) / 1000);
       if (remaining > 0) {
         endsAtRef.current = saved.endsAt;
+        ownerRef.current = saved.owner ?? null;
         setSecondsLeft(remaining);
         setIsActive(true);
         void scheduleServiceWorkerTimer(saved.endsAt, prefsRef.current);
@@ -154,7 +167,10 @@ export function useRestTimer(defaultTimerSec: number) {
       return;
     }
 
-    if (saved.remaining !== null) setSecondsLeft(saved.remaining);
+    if (saved.remaining !== null) {
+      ownerRef.current = saved.owner ?? null;
+      setSecondsLeft(saved.remaining);
+    }
   }, []);
 
   // Ticking only drives the display. A throttled tick is harmless because each
@@ -222,8 +238,9 @@ export function useRestTimer(defaultTimerSec: number) {
   }, [sync]);
 
   const start = useCallback(
-    (sec?: number) => {
-      const duration = sec || defaultTimerSec;
+    (sec?: number, owner?: RestTimerOwner) => {
+      const duration = sec ?? defaultTimerSec;
+      if (duration <= 0) return;
       const endsAt = Date.now() + duration * 1000;
 
       // Both of these need the user gesture that got us here: audio must be
@@ -235,6 +252,8 @@ export function useRestTimer(defaultTimerSec: number) {
       totalRef.current = duration;
       firedRef.current = false;
       endsAtRef.current = endsAt;
+      ownerRef.current = owner ?? null;
+      setFinishedOwner(null);
 
       setTotalSeconds(duration);
       setSecondsLeft(duration);
@@ -252,6 +271,10 @@ export function useRestTimer(defaultTimerSec: number) {
         endsAtRef.current !== null
           ? Math.max(0, Math.ceil((endsAtRef.current - Date.now()) / 1000))
           : secondsLeft ?? 0;
+      if (remaining === 0) {
+        sync();
+        return;
+      }
       endsAtRef.current = null;
       setSecondsLeft(remaining);
       setIsActive(false);
@@ -273,7 +296,7 @@ export function useRestTimer(defaultTimerSec: number) {
       void scheduleServiceWorkerTimer(endsAt, prefsRef.current);
       persist(null);
     }
-  }, [isActive, secondsLeft, persist]);
+  }, [isActive, secondsLeft, persist, sync]);
 
   const reset = useCallback(() => {
     const endsAt = Date.now() + totalRef.current * 1000;
@@ -296,6 +319,7 @@ export function useRestTimer(defaultTimerSec: number) {
       setSecondsLeft(updated);
 
       if (isActive) {
+        if (updated === 0) ownerRef.current = null;
         firedRef.current = updated > 0 ? false : firedRef.current;
         const endsAt = Date.now() + updated * 1000;
         endsAtRef.current = endsAt;
@@ -310,6 +334,8 @@ export function useRestTimer(defaultTimerSec: number) {
 
   const close = useCallback(() => {
     endsAtRef.current = null;
+    ownerRef.current = null;
+    setFinishedOwner(null);
     firedRef.current = false;
     lastNotifiedSecondRef.current = null;
     setIsActive(false);
@@ -319,6 +345,13 @@ export function useRestTimer(defaultTimerSec: number) {
     void clearTimerNotification();
     writePersisted(null);
   }, []);
+
+  const cancelForOwner = useCallback((owner: RestTimerOwner) => {
+    const current = ownerRef.current;
+    if (current?.setId === owner.setId && current.date === owner.date && current.exerciseId === owner.exerciseId) {
+      close();
+    }
+  }, [close]);
 
   // Keep the restored default in sync if settings load after mount.
   useEffect(() => {
@@ -332,10 +365,12 @@ export function useRestTimer(defaultTimerSec: number) {
     secondsLeft,
     totalSeconds,
     isActive,
+    finishedOwner,
     start,
     pauseToggle,
     reset,
     addSeconds,
     close,
+    cancelForOwner,
   };
 }

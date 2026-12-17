@@ -12,13 +12,6 @@ export function defaultPlatesFor(unit: 'lbs' | 'kg') {
     : { plates: DEFAULT_PLATES_LBS, bar: DEFAULT_BAR_LBS };
 }
 
-// Plate weights are decimal (2.5, 1.25) and the greedy loop below subtracts
-// repeatedly, so floating point drift would eventually mis-compare. Everything
-// is done in hundredths as integers instead.
-const SCALE = 100;
-const toInt = (n: number) => Math.round(n * SCALE);
-const fromInt = (n: number) => n / SCALE;
-
 /**
  * Guesses how an exercise is loaded from its name.
  *
@@ -88,41 +81,35 @@ export function computePlateLoad(
   if (!Number.isFinite(barWeight) || barWeight < 0) return null;
 
   const plates = availablePlates
-    .filter((p) => Number.isFinite(p) && p > 0)
-    .map(toInt)
+    .filter((plate) => Number.isFinite(plate) && plate > 0)
     .sort((a, b) => b - a);
   if (plates.length === 0) return null;
 
-  const target = toInt(targetWeight);
-  const bar = toInt(barWeight);
-  if (target < bar) return null;
+  // Unit conversions can leave weights with more than two decimal places.
+  // Compare the full weights with a tolerance for floating-point arithmetic.
+  const tolerance = Math.max(targetWeight, barWeight) * Number.EPSILON * 64;
+  if (targetWeight + tolerance < barWeight) return null;
 
-  // Everything is symmetric, so solve one side and double it.
-  const half = Math.floor((target - bar) / 2);
+  const half = Math.max(0, (targetWeight - barWeight) / 2);
   const perSide: number[] = [];
   let remaining = half;
-
   for (const plate of plates) {
-    while (remaining >= plate) {
-      perSide.push(plate);
-      remaining -= plate;
-    }
+    const plateTolerance = Math.min(tolerance, plate * 1e-6);
+    const count = Math.floor((remaining + plateTolerance) / plate);
+    // A pathological input could otherwise allocate billions of plate chips.
+    if (perSide.length + count > 1000) return null;
+    for (let index = 0; index < count; index++) perSide.push(plate);
+    remaining = Math.max(0, remaining - count * plate);
   }
 
-  const loadedPerSide = perSide.reduce((sum, p) => sum + p, 0);
-  const achieved = bar + loadedPerSide * 2;
-  const smallest = plates[plates.length - 1];
-  const step = smallest * 2;
-
+  const achieved = barWeight + (half - remaining) * 2;
   return {
-    perSide: perSide.map(fromInt),
+    perSide,
     bar: barWeight,
-    achieved: fromInt(achieved),
-    exact: achieved === target,
-    nearestBelow: fromInt(achieved),
-    // An odd target (or one below the smallest increment) rounds down to
-    // `achieved`; one more of the smallest plate per side is the next rung up.
-    nearestAbove: fromInt(achieved + step),
+    achieved,
+    exact: Math.abs(achieved - targetWeight) <= tolerance,
+    nearestBelow: achieved,
+    nearestAbove: achieved + plates[plates.length - 1] * 2,
   };
 }
 

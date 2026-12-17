@@ -31,3 +31,12 @@ export function parseLocalDate(dateStr: string): Date {
 export function todayISO(): string {
   return toLocalISODate(new Date());
 }
+
+export function logDateLabel(date: string): string {
+  if (date === todayISO()) return 'today';
+  const day = parseLocalDate(date);
+  return day.toLocaleDateString('en-US', {
+    weekday: 'short', month: 'short', day: 'numeric',
+    year: day.getFullYear() === new Date().getFullYear() ? undefined : 'numeric',
+  });
+}

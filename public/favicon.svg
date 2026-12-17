@@ -1,7 +1,7 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96">
-  <rect width="96" height="96" fill="#d5ee82"/>
-  <g fill="#1b251c">
-    <polygon points="23,25 35,25 35,71 23,71"/>
-    <polygon points="40,25 52,25 52,41 65,25 80,25 60,49 73,71 58,71 47,52 40,60"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 96 96">
+  <rect width="96" height="96" fill="#151419"/>
+  <g transform="translate(9 9) scale(2.3)">
+    <path d="M6 4v25M7 20C15 16 21 11 24 5M13 17Q20 31 29 27" fill="none" stroke="#debee9" stroke-width="5.5" stroke-linecap="round"/>
+    <circle cx="27" cy="15" r="3" fill="#ffcb9d"/>
   </g>
 </svg>

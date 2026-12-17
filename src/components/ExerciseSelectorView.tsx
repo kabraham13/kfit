@@ -1,12 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, Category, Exercise } from '../db';
-import { ArrowLeft, Search, Plus, ChevronRight, Clock } from 'lucide-react';
-import { CategoryIcon, getCategoryBadgeStyle } from './CategoryIcon';
+import { ArrowLeft, Search, Plus, ChevronRight, Clock, Star } from 'lucide-react';
+import { logDateLabel } from '../utils/date';
+import { CategoryIcon } from './CategoryIcon';
+import { getCategoryBadgeStyle } from '../utils/categoryBadge';
 import { ExerciseFormModal } from './ExerciseFormModal';
 import { trackingTypeMeta, trackingTypeOf } from '../utils/tracking';
 
 interface ExerciseSelectorViewProps {
+  selectedDate: string;
   selectedCategory: Category | null;
   weightUnit: string;
   onSelectCategory: (category: Category) => void;
@@ -15,6 +18,7 @@ interface ExerciseSelectorViewProps {
 }
 
 export const ExerciseSelectorView: React.FC<ExerciseSelectorViewProps> = ({
+  selectedDate,
   selectedCategory,
   weightUnit,
   onSelectCategory,
@@ -26,8 +30,10 @@ export const ExerciseSelectorView: React.FC<ExerciseSelectorViewProps> = ({
 
   const categories = useLiveQuery(() => db.categories.toArray());
   const exercises = useLiveQuery(() => db.exercises.toArray());
+  const favorites = exercises?.filter(ex => ex.favorite).sort((a, b) => a.name.localeCompare(b.name)) ?? [];
   const recentSets = useLiveQuery(() =>
-    db.workoutSets.orderBy('date').reverse().limit(150).toArray()
+    db.workoutSets.where('date').belowOrEqual(selectedDate).reverse().filter(s => s.isCompleted).limit(150).toArray(),
+    [selectedDate]
   );
 
   // Top 6 most recently logged exercises for 1-tap adding
@@ -39,7 +45,7 @@ export const ExerciseSelectorView: React.FC<ExerciseSelectorViewProps> = ({
     for (const s of recentSets) {
       if (seen.has(s.exerciseId)) continue;
       const ex = exMap.get(s.exerciseId);
-      if (ex) {
+      if (ex && !ex.favorite) {
         seen.add(s.exerciseId);
         list.push(ex);
         if (list.length >= 6) break;
@@ -62,6 +68,7 @@ export const ExerciseSelectorView: React.FC<ExerciseSelectorViewProps> = ({
   return (
     <div className="max-w-3xl mx-auto px-4 py-4 pb-28 animate-fade-in">
       <h1 className="page-title">Add exercise</h1>
+      <p className="text-sm text-zinc-400 mb-4">Logging for {logDateLabel(selectedDate)}</p>
       {/* Top Navigation */}
       <div className="flex items-center justify-between mb-4 pb-3 border-b border-edge">
         <button
@@ -104,20 +111,23 @@ export const ExerciseSelectorView: React.FC<ExerciseSelectorViewProps> = ({
       {/* STEP 1: RECENT + CATEGORIES */}
       {!selectedCategory && !searchQuery ? (
         <div className="space-y-6">
-          {recentExercises.length > 0 && (
-            <div>
+          {[
+            { label: 'Favorites', Icon: Star, items: favorites },
+            { label: 'Recent', Icon: Clock, items: recentExercises },
+          ].map(({ label, Icon, items }) => items.length > 0 && (
+            <div key={label}>
               <div className="flex items-center gap-1.5 mb-2.5 px-0.5">
-                <Clock className="w-3.5 h-3.5 text-zinc-500" />
+                <Icon className="w-3.5 h-3.5 text-brand-500" />
                 <h2 className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
-                  Recent
+                  {label}
                 </h2>
               </div>
               <div className="flex flex-wrap gap-2">
-                {recentExercises.map((ex) => (
+                {items.map((ex) => (
                   <button
                     key={ex.id}
                     onClick={() => onSelectExercise(ex)}
-                    className="px-3 py-2 rounded-lg bg-surface border border-edge hover:border-brand-500/50 text-xs font-medium text-zinc-200 hover:text-brand-400 flex items-center gap-1.5 transition"
+                    className="px-3 py-2 min-h-11 rounded-xl bg-card border border-edge hover:border-brand-500/50 text-xs font-medium text-zinc-200 hover:text-brand-400 flex items-center gap-1.5 transition"
                   >
                     <Plus className="w-3.5 h-3.5 text-brand-400 shrink-0" />
                     <span>{ex.name}</span>
@@ -125,7 +135,7 @@ export const ExerciseSelectorView: React.FC<ExerciseSelectorViewProps> = ({
                 ))}
               </div>
             </div>
-          )}
+          ))}
 
           <div>
             <div className="flex items-center justify-between mb-2.5 px-0.5">
@@ -182,9 +192,6 @@ export const ExerciseSelectorView: React.FC<ExerciseSelectorViewProps> = ({
             <h2 className="text-base font-bold text-zinc-100">
               {selectedCategory ? selectedCategory.name : 'Search Results'}
             </h2>
-            <p className="text-xs text-zinc-500 mt-0.5">
-              Tap an exercise to add it to today’s log
-            </p>
           </div>
 
           <div className="space-y-2">

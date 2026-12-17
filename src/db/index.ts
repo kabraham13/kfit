@@ -1,23 +1,5 @@
 import Dexie, { Table } from 'dexie';
-import { DEFAULT_BAR_LBS, DEFAULT_PLATES_LBS } from '../utils/plates';
-/**
- * Populates a brand-new database with the starter exercise library and history.
- *
- * Never clears existing tables. An earlier version opened with .clear() on all
- * four tables, which combined with a `setCount < 100` seed condition meant any
- * user whose log dipped below 100 sets had their entire history destroyed on the
- * next app load. Seeding is now additive and gated on a truly empty database.
- */
-export async function seedStarterDatabase() {
-  const { SEED_CATEGORIES, SEED_EXERCISES, SEED_LOGS, SEED_SETS } = await import('./starterSeed');
-  await db.transaction('rw', [db.categories, db.exercises, db.workoutLogs, db.workoutSets, db.userSettings], async () => {
-    // bulkPut, not bulkAdd: idempotent if this ever runs twice.
-    await db.categories.bulkPut(SEED_CATEGORIES);
-    await db.exercises.bulkPut(SEED_EXERCISES);
-    await db.workoutLogs.bulkPut(SEED_LOGS);
-    await db.workoutSets.bulkPut(SEED_SETS as WorkoutSet[]);
-  });
-}
+import { defaultPlatesFor } from '../utils/plates';
 
 export interface Category {
   id: string;
@@ -60,6 +42,9 @@ export interface Exercise {
   equipment?: Equipment;
   /** Overrides the global bar weight: EZ bar, trap bar, safety squat bar. */
   barWeight?: number;
+  favorite?: boolean;
+  restSeconds?: number;
+  weightIncrement?: number;
 }
 
 export type Equipment =
@@ -98,12 +83,13 @@ export interface WorkoutSet {
   exerciseId: string;
   exerciseName: string;
   setOrder: number;
-  weight: number; // in user preferred unit or kg
+  weight: number; // in the stored weight unit
   reps: number;
   distance?: number | null; // for cardio
   timeSeconds?: number | null; // for cardio
   isCompleted: boolean;
   isWarmup?: boolean;
+  isPlaceholder?: boolean;
   timestamp: number;
 }
 
@@ -127,8 +113,9 @@ export interface UserSettings {
    * so it is opt-in rather than the default.
    */
   keepAudioAliveInBackground?: boolean;
-  /** Set once the starter data has been installed, so seeding never re-runs. */
+  /** Legacy marker for initialization of the starter library. */
   hasSeeded?: boolean;
+  hasImportedStarterHistory?: boolean;
 }
 
 class KFitDatabase extends Dexie {
@@ -155,83 +142,71 @@ class KFitDatabase extends Dexie {
     this.version(2).stores({
       exerciseNotes: '[date+exerciseId], date, exerciseId'
     });
+
+    // Run the legacy orphan cleanup once. Subsequent backups can restore
+    // every workout record without another startup sweep changing them.
+    this.version(3).stores({}).upgrade(async (tx) => {
+      const logs = tx.table<WorkoutLog, string>('workoutLogs');
+      const sets = tx.table<WorkoutSet, number>('workoutSets');
+      const completedDates = new Set<string>();
+      await sets.each((set) => {
+        if (set.isCompleted) completedDates.add(set.date);
+      });
+      const orphans = await logs.filter((log) => !log.notes && !completedDates.has(log.date)).primaryKeys();
+      await logs.bulkDelete(orphans);
+    });
   }
 }
 
 export const db = new KFitDatabase();
 
 
-
-/**
- * Drops workout-day markers that no longer have a completed set behind them.
- *
- * Deleting the last set used to leave its workoutLogs row in place, so an
- * emptied day still showed a dot on the week strip and calendar and still
- * counted toward "workouts this week". The write path is fixed, but existing
- * databases carry orphans, so they are swept on load. Logs carrying notes are
- * left alone — those are user content, not just a marker.
- */
-async function repairOrphanedWorkoutLogs() {
-  const logs = await db.workoutLogs.toArray();
-  if (logs.length === 0) return;
-
-  const datesWithCompletedSets = new Set<string>();
-  await db.workoutSets.each((s) => {
-    if (s.isCompleted) datesWithCompletedSets.add(s.date);
-  });
-
-  const orphans = logs
-    .filter((l) => !datesWithCompletedSets.has(l.date) && !l.notes)
-    .map((l) => l.id);
-
-  if (orphans.length > 0) {
-    await db.workoutLogs.bulkDelete(orphans);
-    console.log(`Removed ${orphans.length} workout day marker(s) with no completed sets.`);
-  }
-}
+export const DEFAULT_USER_SETTINGS: UserSettings = {
+  id: 'default',
+  weightUnit: 'lbs',
+  distanceUnit: 'miles',
+  defaultRestTimerSeconds: 90,
+  soundEnabled: true,
+  vibrationEnabled: true,
+  availablePlates: defaultPlatesFor('lbs').plates,
+  defaultBarWeight: defaultPlatesFor('lbs').bar,
+  keepAudioAliveInBackground: false,
+  hasSeeded: true,
+};
 
 export async function initDatabaseDefaults() {
-  const settings = await db.userSettings.get('default');
-
-  // A persisted marker, not a row-count heuristic. Counts cannot distinguish
-  // "new install" from "user deleted most of their sets", and guessing wrong
-  // costs the user their training history.
-  if (!settings?.hasSeeded) {
-    const catCount = await db.categories.count();
-    const setCount = await db.workoutSets.count();
-
-    // Only ever seed a genuinely empty database.
-    if (catCount === 0 && setCount === 0) {
-      await seedStarterDatabase();
-    }
+  const existing = await db.userSettings.get('default');
+  if (existing?.hasSeeded && existing.availablePlates !== undefined && existing.defaultBarWeight !== undefined) {
+    return;
   }
 
-  await repairOrphanedWorkoutLogs();
-
-  if (!settings) {
-    await db.userSettings.add({
-      id: 'default',
-      weightUnit: 'lbs',
-      distanceUnit: 'miles',
-      defaultRestTimerSeconds: 90,
-      soundEnabled: true,
-      vibrationEnabled: true,
-      availablePlates: DEFAULT_PLATES_LBS,
-      defaultBarWeight: DEFAULT_BAR_LBS,
-      keepAudioAliveInBackground: false,
-      hasSeeded: true
-    });
-  } else if (settings.availablePlates === undefined) {
-    // Installs that predate the plate calculator get the standard set rather
-    // than an empty rack, so the breakdown works before anyone visits Settings.
-    await db.userSettings.update('default', {
-      availablePlates: DEFAULT_PLATES_LBS,
-      defaultBarWeight: DEFAULT_BAR_LBS,
-      hasSeeded: true
-    });
-  } else if (!settings.hasSeeded) {
-    // Existing installs predate the marker — record it so the seed check is
-    // never re-evaluated against row counts again.
-    await db.userSettings.update('default', { hasSeeded: true });
-  }
+  const starter = existing ? null : await import('./starterSeed');
+  await db.transaction(
+    'rw',
+    [db.categories, db.exercises, db.workoutLogs, db.workoutSets, db.exerciseNotes, db.userSettings],
+    async () => {
+      const current = await db.userSettings.get('default');
+      if (!current) {
+        const counts = await Promise.all([
+          db.categories.count(),
+          db.exercises.count(),
+          db.workoutLogs.count(),
+          db.workoutSets.count(),
+          db.exerciseNotes.count(),
+        ]);
+        if (starter && counts.every((count) => count === 0)) {
+          await db.categories.bulkAdd(starter.SEED_CATEGORIES);
+          await db.exercises.bulkAdd(starter.SEED_EXERCISES);
+        }
+        await db.userSettings.add(DEFAULT_USER_SETTINGS);
+      } else {
+        const { plates, bar } = defaultPlatesFor(current.weightUnit);
+        await db.userSettings.update('default', {
+          availablePlates: current.availablePlates ?? plates,
+          defaultBarWeight: current.defaultBarWeight ?? bar,
+          hasSeeded: true,
+        });
+      }
+    },
+  );
 }

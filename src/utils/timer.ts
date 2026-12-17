@@ -14,7 +14,7 @@ let chimeAudioEl: HTMLAudioElement | null = null;
  */
 function configureAudioSession() {
   try {
-    const session = (navigator as any).audioSession;
+    const session = (navigator as Navigator & { audioSession?: { type: string } }).audioSession;
     if (session && session.type !== 'ambient') session.type = 'ambient';
   } catch {
     /* Audio Session API unsupported — the WebAudio path below still mixes */
@@ -23,7 +23,7 @@ function configureAudioSession() {
 
 function getAudioContext(): AudioContext | null {
   try {
-    const Ctor = window.AudioContext || (window as any).webkitAudioContext;
+    const Ctor = window.AudioContext || (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor) return null;
     configureAudioSession();
     if (!audioCtx) audioCtx = new Ctor();

@@ -3,7 +3,9 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, WorkoutSet, Exercise, Category } from '../db';
 import {
   Plus,
+  Copy,
   Check,
+  CircleCheck,
   Dumbbell,
   ArrowLeft,
   ChevronRight,
@@ -12,22 +14,20 @@ import {
   Pause,
   RotateCcw,
   Square,
-  Calendar as CalendarIcon,
   Pencil,
   Timer,
   MessageSquare,
 } from 'lucide-react';
 import { checkAndCelebratePR } from '../utils/prCalculator';
-import { WeightIllustration } from './WeightIllustration';
 import { ExerciseSelectorView } from './ExerciseSelectorView';
 import { SwipeToDelete } from './SwipeToDelete';
-import { CategoryIcon, getCategoryBadgeStyle } from './CategoryIcon';
+import { CategoryIcon } from './CategoryIcon';
+import { getCategoryBadgeStyle } from '../utils/categoryBadge';
 import { parseLocalDate, toLocalISODate } from '../utils/date';
-import { pushAppState, replaceAppState } from '../utils/navigation';
+import { AppHistoryState, pushAppState, replaceAppState } from '../utils/navigation';
 import { PlateLoadBar } from './PlateLoadBar';
 import { equipmentOf, defaultPlatesFor } from '../utils/plates';
 import { ExerciseNoteField } from './ExerciseNoteField';
-import { MonthCalendarModal } from './MonthCalendarModal';
 import { triggerAutoBackupIfEnabled } from '../utils/googleDriveBackup';
 import {
   distanceUnitShort,
@@ -38,11 +38,20 @@ import {
 import { ExerciseFormModal } from './ExerciseFormModal';
 import { HoldStopwatch } from './HoldStopwatch';
 import { Toast, ToastMessage } from './Toast';
+import { addExerciseToDate, findPreviousSession } from '../utils/addExercise';
+import { RestTimerOwner } from '../hooks/useRestTimer';
+import { WeightInput } from './WeightInput';
+import { defaultWeightIncrement, formatMeasurement } from '../utils/units';
+import { SetComparison } from './SetComparison';
+
+const weekdayArt = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
 
 interface WorkoutLogViewProps {
   selectedDate: string;
   onSelectDate: (dateStr: string) => void;
-  onStartTimer: (seconds?: number) => void;
+  onStartTimer: (seconds?: number, owner?: RestTimerOwner) => void;
+  onCancelRestForOwner: (owner: RestTimerOwner) => void;
+  finishedRestOwner: RestTimerOwner | null;
   weightUnit: string;
   distanceUnit: 'miles' | 'km';
   onSelectExerciseHistory: (exerciseId: string) => void;
@@ -53,6 +62,9 @@ interface WorkoutLogViewProps {
   onResetTimer: () => void;
   onAddTimerSeconds: (sec: number) => void;
   onCloseTimer: () => void;
+  onGoToLog: () => void;
+  onFinishWorkout: () => void;
+  onRepeatWorkout: () => void;
   /** Increments when the brand button is tapped; closes any open sub-view. */
   goHomeSignal: number;
   /** Notifies App when entering/leaving the in-exercise view so Header avoids duplicating the rest timer. */
@@ -65,37 +77,17 @@ type LogSubView =
   | { type: 'selector-exercises'; category: Category }
   | { type: 'in-exercise'; exerciseId: string };
 
-export interface PreviousSession {
-  date: string;
-  sets: WorkoutSet[];
+function canRepeatSets(sets: WorkoutSet[]) {
+  return sets.length === 0 || (sets.length === 1 && sets[0].isPlaceholder && !sets[0].isCompleted);
 }
 
-/**
- * The most recent completed session for an exercise strictly before `beforeDate`.
- * Ordering is by date, never by insertion order.
- */
-async function findPreviousSession(
-  exerciseId: string,
-  beforeDate: string
-): Promise<PreviousSession | null> {
-  const rows = await db.workoutSets.where('exerciseId').equals(exerciseId).toArray();
-  const prior = rows.filter((s) => s.date < beforeDate && s.isCompleted);
-  if (prior.length === 0) return null;
-
-  const latest = prior.reduce((max, s) => (s.date > max ? s.date : max), prior[0].date);
-  return {
-    date: latest,
-    sets: prior.filter((s) => s.date === latest).sort((a, b) => a.setOrder - b.setOrder),
-  };
-}
-
-function subViewFromHistoryState(s: any): LogSubView {
+function subViewFromHistoryState(s: Partial<AppHistoryState> | null): LogSubView {
   if (!s || !s.subViewType) return { type: 'overview' };
-  if (s.subViewType === 'in-exercise' && s.exerciseId) {
+  if (s.subViewType === 'in-exercise' && typeof s.exerciseId === 'string') {
     return { type: 'in-exercise', exerciseId: s.exerciseId };
   }
   if (s.subViewType === 'selector-exercises' && s.category) {
-    return { type: 'selector-exercises', category: s.category };
+    return { type: 'selector-exercises', category: s.category as Category };
   }
   if (s.subViewType === 'selector-categories') return { type: 'selector-categories' };
   return { type: 'overview' };
@@ -105,6 +97,8 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
   selectedDate,
   onSelectDate,
   onStartTimer,
+  onCancelRestForOwner,
+  finishedRestOwner,
   weightUnit,
   distanceUnit,
   onSelectExerciseHistory,
@@ -115,17 +109,21 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
   onResetTimer,
   onAddTimerSeconds,
   onCloseTimer,
+  onGoToLog,
+  onFinishWorkout,
+  onRepeatWorkout,
   goHomeSignal,
   onInExerciseChange,
 }) => {
   const [subView, setSubView] = useState<LogSubView>(() =>
     subViewFromHistoryState(window.history.state)
   );
-  const [isCalendarOpen, setIsCalendarOpen] = useState(false);
   const [editingExercise, setEditingExercise] = useState<Exercise | null>(null);
   const [addedWeightOverride, setAddedWeightOverride] = useState<Record<string, boolean>>({});
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const completeButtons = useRef(new Map<number, HTMLButtonElement>());
+  const lastFinishedRest = useRef(finishedRestOwner);
 
   const showToast = (msg: Omit<ToastMessage, 'id'>, durationMs = 4500) => {
     if (toastTimerRef.current) window.clearTimeout(toastTimerRef.current);
@@ -188,6 +186,12 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
     () => (activeExerciseId ? findPreviousSession(activeExerciseId, selectedDate) : null),
     [activeExerciseId, selectedDate]
   );
+  const previousWorkingSession = useLiveQuery(
+    () => activeExerciseId && previousSession && !previousSession.sets.some((set) => !set.isWarmup)
+      ? findPreviousSession(activeExerciseId, selectedDate, true)
+      : previousSession,
+    [activeExerciseId, selectedDate, previousSession]
+  );
   const previousNote = useLiveQuery(
     () =>
       activeExerciseId && previousSession?.date
@@ -199,6 +203,28 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
   const allLogs = useLiveQuery(() => db.workoutLogs.toArray());
   const exercises = useLiveQuery(() => db.exercises.toArray());
   const settings = useLiveQuery(() => db.userSettings.get('default'));
+
+  useEffect(() => {
+    if (!finishedRestOwner || finishedRestOwner === lastFinishedRest.current) return;
+    lastFinishedRest.current = finishedRestOwner;
+    if (
+      finishedRestOwner.date !== selectedDate ||
+      finishedRestOwner.exerciseId !== activeExerciseId ||
+      editingExercise ||
+      document.hidden ||
+      document.activeElement?.matches('input, textarea, select, [contenteditable="true"]')
+    ) return;
+
+    const sets = workoutSets?.filter((set) => set.exerciseId === activeExerciseId)
+      .sort((a, b) => a.setOrder - b.setOrder);
+    const owner = sets?.find((set) => set.id === finishedRestOwner.setId);
+    if (!owner?.isCompleted || !sets) return;
+    const next = sets.find((set) => !set.isCompleted && set.setOrder > owner.setOrder)
+      ?? sets.find((set) => !set.isCompleted);
+    const button = next?.id === undefined ? undefined : completeButtons.current.get(next.id);
+    button?.focus({ preventScroll: true });
+    button?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [activeExerciseId, editingExercise, finishedRestOwner, selectedDate, workoutSets]);
 
   const exerciseGroupMap = new Map<string, WorkoutSet[]>();
   if (workoutSets) {
@@ -248,96 +274,104 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
   const weekDays = getWeekDays(selectedDate);
   const workoutsThisWeek = weekDays.filter((d) => d.hasWorkout).length;
 
-  const addExerciseToDate = async (exercise: Exercise) => {
-    // If this exercise is already logged today, open it directly instead of duplicating set #1.
-    const alreadyToday = await db.workoutSets
-      .where('[date+exerciseId]')
-      .equals([selectedDate, exercise.id])
-      .count();
-
-    if (alreadyToday > 0) {
-      replaceAppState({ subViewType: 'in-exercise', exerciseId: exercise.id });
-      setSubView({ type: 'in-exercise', exerciseId: exercise.id });
-      return;
-    }
-
-    const type = trackingTypeOf(exercise);
-    const prior = await findPreviousSession(exercise.id, selectedDate);
-    const lastSet = prior ? prior.sets[prior.sets.length - 1] : null;
-
-    await db.workoutSets.add({
-      workoutId: selectedDate,
-      date: selectedDate,
-      exerciseId: exercise.id,
-      exerciseName: exercise.name,
-      setOrder: 1,
-      weight:
-        type === 'cardio'
-          ? 0
-          : lastSet
-          ? lastSet.weight
-          : 0,
-      reps:
-        type === 'weight_reps' || type === 'bodyweight_reps'
-          ? lastSet
-            ? lastSet.reps
-            : 10
-          : 0,
-      distance: type === 'cardio' ? lastSet?.distance ?? 1.0 : undefined,
-      timeSeconds:
-        type === 'cardio'
-          ? lastSet?.timeSeconds ?? 900
-          : type === 'time'
-          ? lastSet?.timeSeconds ?? 60
-          : undefined,
-      isCompleted: false,
-      timestamp: Date.now(),
-    });
-
+  const selectExerciseForDate = async (exercise: Exercise) => {
+    await addExerciseToDate(exercise, selectedDate);
     replaceAppState({ subViewType: 'in-exercise', exerciseId: exercise.id });
     setSubView({ type: 'in-exercise', exerciseId: exercise.id });
   };
 
+  const orderedExerciseSets = (exerciseId: string) => db.workoutSets
+    .where('[date+exerciseId]')
+    .equals([selectedDate, exerciseId])
+    .sortBy('setOrder');
+
   const addSetToExercise = async (exerciseId: string, exerciseName: string, exInfo?: Exercise) => {
-    const existingSets = await db.workoutSets
-      .where('[date+exerciseId]')
-      .equals([selectedDate, exerciseId])
-      .sortBy('setOrder');
+    await db.transaction('rw', db.workoutSets, async () => {
+      const existingSets = await orderedExerciseSets(exerciseId);
+      const lastSet = existingSets[existingSets.length - 1];
+      const type = exInfo ? trackingTypeOf(exInfo) : 'weight_reps';
+      if (lastSet?.isPlaceholder && lastSet.id !== undefined) {
+        await db.workoutSets.update(lastSet.id, { isPlaceholder: undefined });
+      }
+      await db.workoutSets.add({
+        workoutId: selectedDate,
+        date: selectedDate,
+        exerciseId,
+        exerciseName,
+        setOrder: (lastSet?.setOrder ?? 0) + 1,
+        weight: lastSet?.weight ?? 0,
+        reps: type === 'weight_reps' || type === 'bodyweight_reps' ? lastSet?.reps ?? 10 : 0,
+        distance: type === 'cardio' ? lastSet?.distance ?? 1 : undefined,
+        timeSeconds: type === 'cardio' ? lastSet?.timeSeconds ?? 900 : type === 'time' ? lastSet?.timeSeconds ?? 60 : undefined,
+        isCompleted: false,
+        timestamp: Date.now(),
+      });
+    });
+  };
 
-    const lastSet = existingSets.length > 0 ? existingSets[existingSets.length - 1] : null;
-    const type = exInfo ? trackingTypeOf(exInfo) : 'weight_reps';
-    const nextOrder =
-      existingSets.length > 0
-        ? Math.max(...existingSets.map((s) => s.setOrder)) + 1
-        : 1;
+  const repeatLastSets = async (exerciseId: string, exerciseName: string) => {
+    const result = await db.transaction('rw', db.workoutSets, async () => {
+      const existing = await orderedExerciseSets(exerciseId);
+      if (!canRepeatSets(existing)) return null;
+      const prior = await findPreviousSession(exerciseId, selectedDate);
+      if (!prior) return null;
 
-    await db.workoutSets.add({
-      workoutId: selectedDate,
-      date: selectedDate,
-      exerciseId,
-      exerciseName,
-      setOrder: nextOrder,
-      weight: lastSet ? lastSet.weight : 0,
-      reps:
-        type === 'weight_reps' || type === 'bodyweight_reps'
-          ? lastSet
-            ? lastSet.reps
-            : 10
-          : 0,
-      distance: type === 'cardio' ? lastSet?.distance ?? 1.0 : undefined,
-      timeSeconds:
-        type === 'cardio'
-          ? lastSet?.timeSeconds ?? 900
-          : type === 'time'
-          ? lastSet?.timeSeconds ?? 60
-          : undefined,
-      isCompleted: false,
-      timestamp: Date.now(),
+      const copiedAt = Date.now();
+      const copied = prior.sets.map((set, index): WorkoutSet => ({
+        workoutId: selectedDate,
+        date: selectedDate,
+        exerciseId,
+        exerciseName,
+        setOrder: index + 1,
+        weight: set.weight,
+        reps: set.reps,
+        distance: set.distance,
+        timeSeconds: set.timeSeconds,
+        isWarmup: set.isWarmup,
+        isCompleted: false,
+        timestamp: copiedAt,
+      }));
+      const placeholder = existing[0];
+      if (placeholder?.id !== undefined) await db.workoutSets.delete(placeholder.id);
+      const ids = await db.workoutSets.bulkAdd(copied, { allKeys: true });
+      return { placeholder, copied, ids };
+    });
+    if (!result) return;
+
+    showToast({
+      kind: 'undo',
+      message: `${result.ids.length} set${result.ids.length === 1 ? '' : 's'} repeated`,
+      onUndo: () => {
+        void db.transaction('rw', db.workoutSets, async () => {
+          const current = await orderedExerciseSets(exerciseId);
+          const stillOriginal = current.length === result.ids.length && current.every((set, index) =>
+            set.id === result.ids[index] &&
+            Object.entries(result.copied[index]).every(([key, value]) => set[key as keyof WorkoutSet] === value)
+          );
+          if (!stillOriginal) return false;
+          await db.workoutSets.bulkDelete(result.ids);
+          if (result.placeholder) await db.workoutSets.add(result.placeholder);
+          return true;
+        })
+          .then((undone) => {
+            if (!undone) showToast({ kind: 'info', message: 'The repeated sets have been changed' });
+          })
+          .catch(() => showToast({ kind: 'info', message: 'Couldn’t undo the repeated sets' }));
+      },
     });
   };
 
   const updateSet = async (setId: number, updates: Partial<WorkoutSet>) => {
-    await db.workoutSets.update(setId, updates);
+    await db.workoutSets.update(setId, { ...updates, isPlaceholder: undefined });
+  };
+
+  const changeWeight = async (setId: number, amount: number) => {
+    await db.transaction('rw', db.workoutSets, async () => {
+      const set = await db.workoutSets.get(setId);
+      if (!set) return;
+      const weight = Math.max(0, Number((set.weight + amount).toFixed(10)));
+      await updateSet(setId, { weight });
+    });
   };
 
   const syncWorkoutLogForDate = async (date: string) => {
@@ -352,45 +386,56 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
     }
   };
 
-  const toggleSetComplete = async (set: WorkoutSet, exInfo?: Exercise) => {
-    if (!set.id) return;
-    const nextState = !set.isCompleted;
-    await db.workoutSets.update(set.id, { isCompleted: nextState });
-    await syncWorkoutLogForDate(selectedDate);
-
-    if (nextState) {
-      onStartTimer();
-      const type = exInfo ? trackingTypeOf(exInfo) : 'weight_reps';
-      const pr = await checkAndCelebratePR(
-        { ...set, isCompleted: true },
-        type,
-        weightUnit,
-        distanceUnit
-      );
-      if (pr.isAnyPR && pr.prLabel) {
-        showToast({ kind: 'pr', message: pr.prLabel }, 4500);
-      }
-
-      triggerAutoBackupIfEnabled();
+  const afterCompletingSet = (set: WorkoutSet, setId: number, exInfo?: Exercise) => {
+    if (set.date === toLocalISODate(new Date())) {
+      onStartTimer(exInfo?.restSeconds, { date: set.date, exerciseId: set.exerciseId, setId });
     }
+
+    const type = exInfo ? trackingTypeOf(exInfo) : 'weight_reps';
+    void checkAndCelebratePR({ ...set, id: setId }, type, weightUnit, distanceUnit)
+      .then((pr) => {
+        if (pr.isAnyPR && pr.prLabel) showToast({ kind: 'pr', message: pr.prLabel });
+      })
+      .catch((error) => console.error('Could not check for a personal record', error));
+    void triggerAutoBackupIfEnabled();
+  };
+
+  const toggleSetComplete = async (set: WorkoutSet, exInfo?: Exercise) => {
+    const setId = set.id;
+    if (setId === undefined) return;
+    const updated = await db.transaction('rw', db.workoutSets, db.workoutLogs, async () => {
+      const current = await db.workoutSets.get(setId);
+      if (!current || current.isCompleted !== set.isCompleted) return null;
+      const isCompleted = !current.isCompleted;
+      await updateSet(setId, { isCompleted });
+      await syncWorkoutLogForDate(current.date);
+      return { ...current, isCompleted };
+    });
+    if (!updated) return;
+    if (updated.isCompleted) afterCompletingSet(updated, setId, exInfo);
+    else onCancelRestForOwner({ date: updated.date, exerciseId: updated.exerciseId, setId });
   };
 
   const deleteSet = async (setId: number) => {
-    const deleted = await db.workoutSets.get(setId);
+    const deleted = await db.transaction('rw', db.workoutSets, db.workoutLogs, async () => {
+      const set = await db.workoutSets.get(setId);
+      if (!set) return null;
+      await db.workoutSets.delete(setId);
+      await syncWorkoutLogForDate(set.date);
+      return set;
+    });
     if (!deleted) return;
-    await db.workoutSets.delete(setId);
-    await syncWorkoutLogForDate(deleted.date);
+    onCancelRestForOwner({ date: deleted.date, exerciseId: deleted.exerciseId, setId });
 
-    const { id: _ignored, ...rest } = deleted;
     showToast(
       {
         kind: 'undo',
         message: 'Set deleted',
         onUndo: () => {
-          void (async () => {
-            await db.workoutSets.add(rest);
+          void db.transaction('rw', db.workoutSets, db.workoutLogs, async () => {
+            await db.workoutSets.add(deleted);
             await syncWorkoutLogForDate(deleted.date);
-          })();
+          }).catch(() => showToast({ kind: 'info', message: 'Couldn’t restore the deleted set' }));
         },
       },
       4500
@@ -411,9 +456,10 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
     return (
       <ExerciseSelectorView
         selectedCategory={selectedCat}
+        selectedDate={selectedDate}
         weightUnit={weightUnit}
         onSelectCategory={selectCategory}
-        onSelectExercise={addExerciseToDate}
+        onSelectExercise={selectExerciseForDate}
         onBack={navigateSubViewBack}
       />
     );
@@ -438,11 +484,10 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
 
     const exerciseName = exInfo?.name || sets[0]?.exerciseName || 'Exercise';
     const badgeStyle = getCategoryBadgeStyle(exInfo?.categoryName, exInfo?.categoryId);
+    const weightIncrement = exInfo?.weightIncrement ?? defaultWeightIncrement(weightUnit);
 
     const unitDefaults = defaultPlatesFor(weightUnit === 'kg' ? 'kg' : 'lbs');
-    const availablePlates = settings?.availablePlates?.length
-      ? settings.availablePlates
-      : unitDefaults.plates;
+    const availablePlates = settings?.availablePlates ?? unitDefaults.plates;
     const barWeight = exInfo?.barWeight ?? settings?.defaultBarWeight ?? unitDefaults.bar;
     const showPlates = type === 'weight_reps' && exInfo != null && equipmentOf(exInfo) === 'barbell';
 
@@ -465,25 +510,32 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
     };
 
     const handleLogStopwatchSeconds = async (seconds: number) => {
-      const target = sets.find((s) => !s.isCompleted);
-      if (target && target.id) {
-        await updateSet(target.id, { timeSeconds: seconds });
-      } else {
-        const nextOrder =
-          sets.length > 0 ? Math.max(...sets.map((s) => s.setOrder)) + 1 : 1;
-        await db.workoutSets.add({
+      const exerciseId = subView.exerciseId;
+      const logged = await db.transaction('rw', db.workoutSets, db.workoutLogs, async () => {
+        const current = await orderedExerciseSets(exerciseId);
+        const target = current.find((set) => !set.isCompleted);
+        const last = current[current.length - 1];
+        const completed: WorkoutSet = {
           workoutId: selectedDate,
           date: selectedDate,
-          exerciseId: activeExerciseId!,
+          exerciseId,
           exerciseName,
-          setOrder: nextOrder,
-          weight: sets[sets.length - 1]?.weight ?? 0,
+          setOrder: (last?.setOrder ?? 0) + 1,
+          weight: last?.weight ?? 0,
           reps: 0,
-          timeSeconds: seconds,
-          isCompleted: false,
+          ...target,
           timestamp: Date.now(),
-        });
-      }
+          timeSeconds: seconds,
+          isCompleted: true,
+          isPlaceholder: undefined,
+        };
+        const setId = target?.id === undefined
+          ? await db.workoutSets.add(completed)
+          : await db.workoutSets.put(completed);
+        await syncWorkoutLogForDate(selectedDate);
+        return { completed, setId };
+      });
+      afterCompletingSet(logged.completed, logged.setId, exInfo);
     };
 
     // Working-set numbering (warmups show "W")
@@ -494,7 +546,7 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
         {/* Top Action Bar */}
         <div className="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-edge">
           <button
-            onClick={navigateSubViewBack}
+            onClick={onGoToLog}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface border border-edge hover:border-zinc-700 text-zinc-200 text-xs font-semibold transition"
           >
             <ArrowLeft className="w-4 h-4 text-zinc-400" />
@@ -586,21 +638,21 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
                   {s.isWarmup && <span className="mr-1 text-[10px]">W</span>}
                   {type === 'cardio' ? (
                     <>
-                      {s.distance ?? 0} {distShort} · {formatDuration(s.timeSeconds)}
+                      {formatMeasurement(s.distance ?? 0)} {distShort} · {formatDuration(s.timeSeconds)}
                     </>
                   ) : type === 'time' ? (
                     <>
-                      {s.weight > 0 ? `+${s.weight} ${weightUnit} · ` : ''}
+                      {s.weight > 0 ? `+${formatMeasurement(s.weight)} ${weightUnit} · ` : ''}
                       {formatDuration(s.timeSeconds)}
                     </>
                   ) : type === 'bodyweight_reps' ? (
                     <>
-                      {s.weight > 0 ? `+${s.weight} × ` : ''}
+                      {s.weight > 0 ? `+${formatMeasurement(s.weight)} × ` : ''}
                       {s.reps} reps
                     </>
                   ) : (
                     <>
-                      {s.weight} × {s.reps}
+                      {formatMeasurement(s.weight)} × {s.reps}
                     </>
                   )}
                 </span>
@@ -612,15 +664,40 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
                 <span className="leading-relaxed">{previousNote.text}</span>
               </div>
             )}
+            {workoutSets && canRepeatSets(sets) && (
+              <button
+                type="button"
+                onClick={() => {
+                  void repeatLastSets(subView.exerciseId, exerciseName).catch(() => {
+                    showToast({ kind: 'info', message: 'Couldn’t repeat the last sets' });
+                  });
+                }}
+                className="mt-3 flex min-h-9 items-center gap-2 rounded-md border border-brand-500/35 bg-brand-500/10 px-3 text-xs font-semibold text-brand-400 hover:bg-brand-500/20 transition"
+              >
+                <Copy className="w-3.5 h-3.5" />
+                Repeat last sets
+              </button>
+            )}
           </div>
         )}
 
+        <SetComparison
+          date={selectedDate}
+          sets={sets}
+          previousSession={previousWorkingSession}
+          trackingType={type}
+          weightUnit={weightUnit}
+          distanceUnit={distanceUnit}
+        />
+
         {/* Built-in Hold Stopwatch / Countdown for Timed Exercises */}
-        {type === 'time' && <HoldStopwatch onLogSeconds={handleLogStopwatchSeconds} />}
+        {type === 'time' && (
+          <HoldStopwatch key={`${selectedDate}:${subView.exerciseId}`} onLogSeconds={handleLogStopwatchSeconds} />
+        )}
 
         {/* Active Rest Timer Card */}
         {timerSecondsLeft !== null && (
-          <div className="bg-surface border border-brand-500/40 rounded-xl p-4 mb-4">
+          <div className="bg-brand-500/10 border border-brand-500/30 rounded-2xl p-4 mb-4">
             <div className="w-full bg-well rounded-full h-1 mb-3 overflow-hidden">
               <div
                 className="bg-brand-500 h-full transition-all duration-1000 ease-linear rounded-full"
@@ -634,7 +711,7 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
               />
             </div>
 
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="w-9 h-9 rounded-lg bg-brand-500/15 text-brand-400 flex items-center justify-center">
                   <Timer className="w-4 h-4" />
@@ -649,7 +726,7 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
                 </div>
               </div>
 
-              <div className="flex items-center gap-1.5">
+              <div className="grid grid-cols-5 gap-1.5 w-full min-[480px]:w-auto [&>button]:grid [&>button]:place-items-center [&>button]:min-w-11 [&>button]:h-11">
                 <button
                   onClick={() => onAddTimerSeconds(-15)}
                   className="px-2 py-1.5 text-xs font-mono font-semibold text-zinc-400 hover:text-zinc-100 bg-card border border-edge rounded-lg transition"
@@ -783,7 +860,7 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
                     <div
                       className={`px-2 py-2.5 rounded-xl border transition ${
                         set.isCompleted
-                          ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-100'
+                          ? 'bg-brand-500/10 border-brand-500/35 text-brand-100'
                           : 'bg-card border-edge text-zinc-100'
                       }`}
                     >
@@ -811,21 +888,13 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
                         {type === 'weight_reps' && (
                           <>
                             <div className={showPlates ? 'col-span-3' : 'col-span-4'}>
-                              <input
-                                type="number"
-                                inputMode="decimal"
-                                step="2.5"
-                                aria-label={`Set ${index + 1} weight in ${weightUnit}`}
-                                value={set.weight || ''}
-                                placeholder="0"
-                                onFocus={(e) => e.currentTarget.select()}
-                                onChange={(e) =>
-                                  set.id &&
-                                  updateSet(set.id, {
-                                    weight: parseFloat(e.target.value) || 0,
-                                  })
-                                }
-                                className="w-full bg-well border border-edge focus:border-brand-500 text-zinc-100 placeholder:text-zinc-600 font-mono font-bold text-center py-2 rounded-lg text-sm outline-none transition"
+                              <WeightInput
+                                label={`Set ${index + 1} weight`}
+                                unit={weightUnit}
+                                value={set.weight}
+                                increment={weightIncrement}
+                                onChange={(weight) => set.id !== undefined && updateSet(set.id, { weight })}
+                                onAdjust={(amount) => set.id !== undefined && changeWeight(set.id, amount)}
                               />
                             </div>
 
@@ -856,7 +925,7 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
                                     reps: parseInt(e.target.value, 10) || 0,
                                   })
                                 }
-                                className="w-full bg-well border border-edge focus:border-brand-500 text-zinc-100 placeholder:text-zinc-600 font-mono font-bold text-center py-2 rounded-lg text-sm outline-none transition"
+                                className="w-full bg-well border border-edge focus:border-brand-500 text-zinc-100 placeholder:text-zinc-600 font-bold text-center py-2 rounded-xl text-base outline-none transition"
                               />
                             </div>
                           </>
@@ -867,21 +936,13 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
                           <>
                             {showAddedWeight && (
                               <div className="col-span-4">
-                                <input
-                                  type="number"
-                                  inputMode="decimal"
-                                  step="2.5"
-                                  aria-label={`Set ${index + 1} added weight in ${weightUnit}`}
-                                  value={set.weight || ''}
-                                  placeholder="0"
-                                  onFocus={(e) => e.currentTarget.select()}
-                                  onChange={(e) =>
-                                    set.id &&
-                                    updateSet(set.id, {
-                                      weight: parseFloat(e.target.value) || 0,
-                                    })
-                                  }
-                                  className="w-full bg-well border border-edge focus:border-brand-500 text-zinc-100 placeholder:text-zinc-600 font-mono font-bold text-center py-2 rounded-lg text-sm outline-none transition"
+                                <WeightInput
+                                  label={`Set ${index + 1} added weight`}
+                                  unit={weightUnit}
+                                  value={set.weight}
+                                  increment={weightIncrement}
+                                  onChange={(weight) => set.id !== undefined && updateSet(set.id, { weight })}
+                                  onAdjust={(amount) => set.id !== undefined && changeWeight(set.id, amount)}
                                 />
                               </div>
                             )}
@@ -899,7 +960,7 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
                                     reps: parseInt(e.target.value, 10) || 0,
                                   })
                                 }
-                                className="w-full bg-well border border-edge focus:border-brand-500 text-zinc-100 placeholder:text-zinc-600 font-mono font-bold text-center py-2 rounded-lg text-sm outline-none transition"
+                                className="w-full bg-well border border-edge focus:border-brand-500 text-zinc-100 placeholder:text-zinc-600 font-bold text-center py-2 rounded-xl text-base outline-none transition"
                               />
                             </div>
                           </>
@@ -910,21 +971,13 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
                           <>
                             {showAddedWeight && (
                               <div className="col-span-4">
-                                <input
-                                  type="number"
-                                  inputMode="decimal"
-                                  step="2.5"
-                                  aria-label={`Set ${index + 1} added weight in ${weightUnit}`}
-                                  value={set.weight || ''}
-                                  placeholder="0"
-                                  onFocus={(e) => e.currentTarget.select()}
-                                  onChange={(e) =>
-                                    set.id &&
-                                    updateSet(set.id, {
-                                      weight: parseFloat(e.target.value) || 0,
-                                    })
-                                  }
-                                  className="w-full bg-well border border-edge focus:border-brand-500 text-zinc-100 placeholder:text-zinc-600 font-mono font-bold text-center py-2 rounded-lg text-sm outline-none transition"
+                                <WeightInput
+                                  label={`Set ${index + 1} added weight`}
+                                  unit={weightUnit}
+                                  value={set.weight}
+                                  increment={weightIncrement}
+                                  onChange={(weight) => set.id !== undefined && updateSet(set.id, { weight })}
+                                  onAdjust={(amount) => set.id !== undefined && changeWeight(set.id, amount)}
                                 />
                               </div>
                             )}
@@ -962,7 +1015,7 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
                                 inputMode="decimal"
                                 step="0.1"
                                 aria-label={`Set ${index + 1} distance in ${distShort}`}
-                                value={set.distance ?? ''}
+                                value={set.distance == null ? '' : formatMeasurement(set.distance)}
                                 placeholder="0"
                                 onFocus={(e) => e.currentTarget.select()}
                                 onChange={(e) =>
@@ -971,7 +1024,7 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
                                     distance: parseFloat(e.target.value) || 0,
                                   })
                                 }
-                                className="w-full bg-well border border-edge focus:border-brand-500 text-zinc-100 placeholder:text-zinc-600 font-mono font-bold text-center py-2 rounded-lg text-sm outline-none transition"
+                                className="w-full bg-well border border-edge focus:border-brand-500 text-zinc-100 placeholder:text-zinc-600 font-bold text-center py-2 rounded-xl text-base outline-none transition"
                               />
                             </div>
                             <div className="col-span-4 flex items-center gap-1">
@@ -989,7 +1042,7 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
                                     timeSeconds: m * 60 + cardioSecs,
                                   });
                                 }}
-                                className="w-full bg-well border border-edge focus:border-brand-500 text-zinc-100 placeholder:text-zinc-600 font-mono font-bold text-center py-2 rounded-lg text-sm outline-none transition"
+                                className="w-full bg-well border border-edge focus:border-brand-500 text-zinc-100 placeholder:text-zinc-600 font-bold text-center py-2 rounded-xl text-base outline-none transition"
                               />
                               <span className="text-zinc-500 font-mono font-bold text-xs">:</span>
                               <input
@@ -1008,7 +1061,7 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
                                     timeSeconds: cardioMins * 60 + s,
                                   });
                                 }}
-                                className="w-full bg-well border border-edge focus:border-brand-500 text-zinc-100 placeholder:text-zinc-600 font-mono font-bold text-center py-2 rounded-lg text-sm outline-none transition"
+                                className="w-full bg-well border border-edge focus:border-brand-500 text-zinc-100 placeholder:text-zinc-600 font-bold text-center py-2 rounded-xl text-base outline-none transition"
                               />
                             </div>
                           </>
@@ -1017,12 +1070,18 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
                         {/* Complete Check Button */}
                         <div className="col-span-2 flex items-center justify-end">
                           <button
+                            type="button"
+                            ref={(button) => {
+                              if (set.id === undefined) return;
+                              if (button) completeButtons.current.set(set.id, button);
+                              else completeButtons.current.delete(set.id);
+                            }}
                             onClick={() => toggleSetComplete(set, exInfo)}
                             aria-label={`Mark set ${index + 1} as ${set.isCompleted ? 'incomplete' : 'complete'}`}
-                            className={`w-10 h-10 rounded-lg flex items-center justify-center transition ${
+                            className={`w-11 h-11 scroll-mt-24 rounded-full flex items-center justify-center focus:ring-2 focus:ring-brand-500/70 focus:ring-offset-2 focus:ring-offset-card transition ${
                               set.isCompleted
-                                ? 'bg-emerald-500 text-zinc-950'
-                                : 'bg-well border border-edge text-zinc-500 hover:text-zinc-200 hover:border-zinc-700'
+                                ? 'bg-brand-500 text-zinc-950'
+                                : 'bg-well border border-zinc-700 text-zinc-500 hover:text-zinc-200 hover:border-brand-500'
                             }`}
                           >
                             <Check className="w-5 h-5 stroke-[2.5]" />
@@ -1040,7 +1099,7 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
         {/* Add Set Button */}
         <button
           onClick={() => addSetToExercise(activeExerciseId!, exerciseName, exInfo)}
-          className="w-full py-3 rounded-xl bg-brand-500 hover:bg-brand-400 text-zinc-950 font-semibold text-sm flex items-center justify-center gap-1.5 transition"
+          className="log-action"
         >
           <Plus className="w-4 h-4 stroke-[2.5]" />
           <span>Add Set</span>
@@ -1073,134 +1132,74 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
   // MAIN MODE: DAILY WORKOUT OVERVIEW
   // -------------------------------------------------------------
   const completedSets = workoutSets?.filter(set => set.isCompleted).length ?? 0;
-  const dateLabel = parseLocalDate(selectedDate).toLocaleDateString('en-US', {
-    weekday: 'long', month: 'short', day: 'numeric',
+  const date = parseLocalDate(selectedDate);
+  const isToday = selectedDate === formatDate(today);
+  const heading = isToday ? 'Today' : date.toLocaleDateString('en-US', { weekday: 'long' });
+  const dateLabel = date.toLocaleDateString('en-US', {
+    weekday: isToday ? 'long' : undefined,
+    month: 'long',
+    day: 'numeric',
+    year: date.getFullYear() === today.getFullYear() ? undefined : 'numeric',
   });
+
   return (
     <div className="overview shell-width mx-auto px-4 pb-28">
       <section className="log-hero">
+        <img src={`${import.meta.env.BASE_URL}headers/${weekdayArt[date.getDay()]}.svg`} alt="" />
         <div className="log-heading">
-          <p className="hero-date"><span aria-hidden="true" />{dateLabel}</p>
-          <h1>Workout log</h1>
-          <p className="hero-stats">
-            <span><strong>{exerciseGroupMap.size}</strong> {exerciseGroupMap.size === 1 ? 'exercise' : 'exercises'}</span>
-            <span><strong>{completedSets}</strong> {completedSets === 1 ? 'set' : 'sets'} done</span>
-          </p>
+          <h1>{heading}</h1>
+          <time dateTime={selectedDate}>{dateLabel}</time>
         </div>
-        <div className="hero-art" aria-hidden="true"><WeightIllustration /></div>
       </section>
 
-      <div className="overview-grid">
-        <section className="week-panel">
-          <div className="flex items-center justify-between gap-3 mb-5">
-            <div>
-              <h2 className="section-title">Weekly activity</h2>
-              <p className="text-xs text-zinc-400 mt-1">{workoutsThisWeek} {workoutsThisWeek === 1 ? 'workout' : 'workouts'} this week</p>
-            </div>
-
-            <button
-              onClick={() => setIsCalendarOpen(true)}
-              aria-label="Open Month Calendar"
-              className="shrink-0 px-3 py-2 rounded-lg bg-card border border-edge hover:border-zinc-700 text-zinc-200 text-xs font-medium flex items-center gap-1.5 transition"
-            >
-              <CalendarIcon className="w-3.5 h-3.5 text-zinc-400" />
-              <span>Month</span>
-            </button>
+      <section className="session-panel">
+        {exerciseGroupMap.size === 0 ? (
+          <div className="empty-session">
+            <Dumbbell aria-hidden="true" size={34} className="text-brand-500" />
+            <h2 className="section-title">Ready when you are</h2>
+            <p className="text-zinc-400 text-sm">Add an exercise to log your first set.</p>
           </div>
-
-          <div className="grid grid-cols-7 gap-1.5">
-            {weekDays.map((day) => (
-              <button
-                key={day.dateStr}
-                onClick={() => onSelectDate(day.dateStr)}
-                aria-label={`Select ${parseLocalDate(day.dateStr).toLocaleDateString('en-US', { dateStyle: 'full' })}`}
-                aria-pressed={day.isSelected}
-                className={`py-2 px-1 rounded-lg flex flex-col items-center justify-center transition border ${
-                  day.isSelected
-                    ? 'bg-brand-500 border-brand-500 text-zinc-950 font-bold'
-                    : day.hasWorkout
-                    ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300 hover:border-emerald-400'
-                    : 'bg-well border-edge text-zinc-400 hover:border-zinc-700'
-                }`}
-              >
-                <span className="text-[10px] font-semibold uppercase opacity-75">
-                  {day.dayName}
-                </span>
-                <span className="text-base font-bold mt-1 font-mono">{day.dayNum}</span>
-                <div className="mt-1">
-                  <div
-                    className={`w-1.5 h-1.5 rounded-full ${
-                      day.isSelected
-                        ? day.hasWorkout
-                          ? 'bg-zinc-950'
-                          : 'bg-zinc-950/30'
-                        : day.hasWorkout
-                        ? 'bg-emerald-400'
-                        : 'bg-zinc-800'
-                    }`}
-                  />
-                </div>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {isCalendarOpen && (
-          <MonthCalendarModal
-            selectedDate={selectedDate}
-            onSelectDate={onSelectDate}
-            onClose={() => setIsCalendarOpen(false)}
-          />
-        )}
-
-        {/* Daily Exercises Overview */}
-        <section className="session-panel">
-          <h2 className="section-title">Session exercises</h2>
-          {exerciseGroupMap.size === 0 ? (
-            <div className="empty-session">
-              <div className="empty-glyph"><Dumbbell aria-hidden="true" size={21} /></div>
-              <h3 className="text-base font-semibold text-zinc-100">No exercises yet</h3>
-              <p className="text-zinc-400 text-sm mt-1 mb-4">Add your first exercise to start logging sets.</p>
-              <button
-                onClick={openAddExerciseCategories}
-                className="px-4 py-2.5 rounded-lg bg-brand-500 hover:bg-brand-400 text-zinc-950 font-semibold text-sm inline-flex items-center gap-1.5 transition"
-              >
-                <Plus className="w-4 h-4 stroke-[2.5]" />
-                <span>Add Exercise</span>
-              </button>
+        ) : (
+          <>
+            <div className="flex items-center justify-between gap-2 mb-3">
+              <h2 className="section-title">Exercises</h2>
+              <span className="text-[13px] text-zinc-400">
+                {exerciseGroupMap.size} {exerciseGroupMap.size === 1 ? 'exercise' : 'exercises'} · {completedSets} {completedSets === 1 ? 'set' : 'sets'} done
+              </span>
             </div>
-          ) : (
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {Array.from(exerciseGroupMap.entries()).map(([exerciseId, sets]) => {
                 const exInfo = exercises?.find((e) => e.id === exerciseId);
                 const type = exInfo ? trackingTypeOf(exInfo) : 'weight_reps';
-                const completedCount = sets.filter((s) => s.isCompleted).length;
+                const completed = sets.filter((s) => s.isCompleted);
+                const completedCount = completed.length;
+                const displaySets = completedCount ? completed : sets;
                 const badgeStyle = getCategoryBadgeStyle(exInfo?.categoryName, exInfo?.categoryId);
 
                 let statSummary = '';
                 if (type === 'cardio') {
-                  const maxDist = Math.max(...sets.map((s) => s.distance || 0));
-                  if (maxDist > 0) statSummary = `${maxDist} ${distanceUnitShort(distanceUnit)}`;
+                  const maxDist = Math.max(...displaySets.map((s) => s.distance || 0));
+                  if (maxDist > 0) statSummary = `${formatMeasurement(maxDist)} ${distanceUnitShort(distanceUnit)}`;
                 } else if (type === 'time') {
-                  const maxSec = Math.max(...sets.map((s) => s.timeSeconds || 0));
-                  if (maxSec > 0) statSummary = `best ${formatDuration(maxSec)}`;
+                  const maxSec = Math.max(...displaySets.map((s) => s.timeSeconds || 0));
+                  if (maxSec > 0) statSummary = formatDuration(maxSec);
                 } else if (type === 'bodyweight_reps') {
-                  const maxReps = Math.max(...sets.map((s) => s.reps || 0));
-                  if (maxReps > 0) statSummary = `max ${maxReps} reps`;
+                  const maxReps = Math.max(...displaySets.map((s) => s.reps || 0));
+                  if (maxReps > 0) statSummary = `${maxReps} reps`;
                 } else {
-                  const maxW = Math.max(...sets.map((s) => s.weight || 0));
-                  if (maxW > 0) statSummary = `${maxW} ${weightUnit} max`;
+                  const maxW = Math.max(...displaySets.map((s) => s.weight || 0));
+                  if (maxW > 0) statSummary = `${formatMeasurement(maxW)} ${weightUnit}`;
                 }
 
                 return (
                   <button
                     key={exerciseId}
                     onClick={() => openInExercise(exerciseId)}
-                    className="w-full text-left bg-surface border border-edge hover:border-zinc-700 rounded-xl p-3.5 flex items-center justify-between transition group"
+                    className="w-full text-left bg-card border border-edge hover:border-zinc-700 rounded-[19px] px-3.5 py-3 flex items-center justify-between transition group"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div
-                        className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${badgeStyle}`}
+                        className={`w-10 h-10 rounded-full border flex items-center justify-center shrink-0 ${badgeStyle}`}
                       >
                         <CategoryIcon
                           categoryName={exInfo?.categoryName}
@@ -1209,16 +1208,16 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
                         />
                       </div>
                       <div className="min-w-0">
-                        <div className="font-semibold text-zinc-100 text-sm group-hover:text-brand-400 transition truncate">
+                        <div className="font-bold text-zinc-100 text-[15px] tracking-tight group-hover:text-brand-400 transition truncate">
                           {exInfo?.name || sets[0]?.exerciseName}
                         </div>
-                        <div className="text-xs text-zinc-500 mt-0.5 flex items-center gap-1.5 flex-wrap">
+                        <div className="text-xs text-zinc-400 mt-0.5 flex items-center gap-1.5 flex-wrap">
                           <span>{exInfo?.categoryName || 'General'}</span>
                           <span>·</span>
                           <span
                             className={
                               completedCount === sets.length && sets.length > 0
-                                ? 'text-emerald-400 font-medium'
+                                ? 'text-brand-400 font-medium'
                                 : 'text-zinc-400'
                             }
                           >
@@ -1227,32 +1226,63 @@ export const WorkoutLogView: React.FC<WorkoutLogViewProps> = ({
                           {statSummary && (
                             <>
                               <span>·</span>
-                              <span className="font-mono text-zinc-300">{statSummary}</span>
+                              <span className="text-zinc-300">{statSummary} {completedCount ? 'max' : 'planned'}</span>
                             </>
                           )}
                         </div>
                       </div>
                     </div>
 
-                    <ChevronRight className="w-4 h-4 text-zinc-600 group-hover:text-zinc-300 transition shrink-0" />
+                    {completedCount === sets.length ? (
+                      <CircleCheck aria-hidden="true" className="w-[18px] h-[18px] text-brand-500 shrink-0" />
+                    ) : (
+                      <ChevronRight aria-hidden="true" className="w-4 h-4 text-zinc-400 shrink-0" />
+                    )}
                   </button>
                 );
               })}
-
-              <div className="pt-2">
-                <button
-                  onClick={openAddExerciseCategories}
-                  className="w-full py-3 rounded-xl bg-surface border border-edge hover:border-brand-500/50 text-zinc-200 hover:text-brand-400 font-semibold text-sm flex items-center justify-center gap-1.5 transition"
-                >
-                  <Plus className="w-4 h-4 text-brand-400" />
-                  <span>Add Exercise</span>
-                </button>
-              </div>
             </div>
+          </>
+        )}
+        <button onClick={openAddExerciseCategories} className="log-action mt-4">
+          <Plus className="w-5 h-5" />
+          Add Exercise
+        </button>
+        <div className="flex items-center justify-center gap-3 mt-1">
+          {allLogs?.some(log => log.date < selectedDate) && (
+            <button onClick={onRepeatWorkout} className="flex-1 min-h-11 text-sm font-semibold text-zinc-300 hover:text-brand-400">
+              Repeat a workout
+            </button>
           )}
+          {completedSets > 0 && (
+            <button onClick={onFinishWorkout} className="flex-1 min-h-11 text-sm font-semibold text-brand-500 hover:text-brand-300">
+              {isToday ? 'Finish workout' : 'View summary'}
+            </button>
+          )}
+        </div>
+      </section>
 
-        </section>
-      </div>
+      <section className="week-panel" aria-label="Weekly activity">
+        <div className="grid grid-cols-7">
+          {weekDays.map((day) => (
+            <button
+              key={day.dateStr}
+              onClick={() => onSelectDate(day.dateStr)}
+              aria-label={`Select ${parseLocalDate(day.dateStr).toLocaleDateString('en-US', { dateStyle: 'full' })}`}
+              aria-pressed={day.isSelected}
+              aria-current={day.isToday ? 'date' : undefined}
+              className="week-day"
+            >
+              <span>{day.dayName}</span>
+              <strong>{day.dayNum}</strong>
+              <span className={day.hasWorkout ? 'bg-brand-500' : ''} />
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-center mt-2 text-zinc-400">
+          {workoutsThisWeek} {workoutsThisWeek === 1 ? 'workout' : 'workouts'} this week
+        </p>
+      </section>
       <Toast toast={toast} onDismiss={() => setToast(null)} />
     </div>
   );

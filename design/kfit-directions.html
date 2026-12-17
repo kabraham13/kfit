@@ -1,0 +1,228 @@
+<div id="kfit-studies">
+  <div class="viz-controls" role="group" aria-label="Preview screen">
+    <button type="button" class="btn" data-view="empty" aria-pressed="false">Empty day</button>
+    <button type="button" class="btn" data-view="workout" aria-pressed="true">Workout</button>
+    <button type="button" class="btn" data-view="sets" aria-pressed="false">Set entry</button>
+  </div>
+  <div class="viz-carousel viz-dotted-background" aria-label="kfit design directions">
+    <section data-variant="Daybreak" aria-label="Daybreak"><div class="kf sun" aria-label="Workout screen"></div></section>
+    <section data-variant="Tide" aria-label="Tide" hidden><div class="kf sea" aria-label="Workout screen"></div></section>
+    <section data-variant="Dusk" aria-label="Dusk" hidden><div class="kf sky" aria-label="Workout screen"></div></section>
+  </div>
+</div>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Fraunces:opsz,wght@72,500;72,600;72,700&family=Manrope:wght@400;500;600;700;800&family=Nunito+Sans:wght@400;500;600;700;800;900&display=swap');
+#kfit-studies .kf {
+  width:min(100%,378px); margin:14px auto; border-radius:30px; overflow:hidden;
+  box-shadow:0 0 0 1px #17152318,0 8px 25px #17152312;
+  font:500 14px/1.4 var(--face); color:var(--ink); background:var(--paper);
+  letter-spacing:-.015em; font-variant-numeric:tabular-nums;
+  display:flex; flex-direction:column; min-height:698px; text-align:left;
+  --line:color-mix(in srgb,var(--ink) 11%,var(--paper)); --soft:color-mix(in srgb,var(--key) 11%,var(--paper));
+}
+#kfit-studies .sun {
+  color-scheme:light; --paper:#fbf6ed; --tile:#fffdfa; --ink:#382e29; --dim:#786458; --key:#ad492e; --on:#fffdf7;
+  --face:'DM Sans',Arial,sans-serif; --title:'Fraunces',Georgia,serif; --round:18px;
+}
+#kfit-studies .sea {
+  color-scheme:light; --paper:#eef5f6; --tile:#fff; --ink:#142f3a; --dim:#516d77; --key:#076a76; --on:#fff;
+  --face:'Manrope',Arial,sans-serif; --title:var(--face); --round:14px;
+}
+#kfit-studies .sky {
+  color-scheme:dark; --paper:#191b2a; --tile:#26293d; --ink:#f7f5ff; --dim:#b1b4ce; --key:#c2b5ff; --on:#231e3b;
+  --face:'Nunito Sans',Arial,sans-serif; --title:var(--face); --round:24px;
+}
+#kfit-studies .kf *{box-sizing:border-box}
+#kfit-studies .kf button{font:inherit;letter-spacing:inherit;color:inherit;background:none;border:0;padding:0;text-align:inherit}
+#kfit-studies .kf button:active{opacity:.75}
+#kfit-studies .kf svg{display:block;flex-shrink:0}
+#kfit-studies .kf .bar,#kfit-studies .kf .lineup{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#kfit-studies .kf .bar{height:68px;padding:0 21px}
+#kfit-studies .kf .tools,#kfit-studies .kf .logo{display:flex;align-items:center;gap:17px}
+#kfit-studies .kf .logo{gap:6px;font:800 28px/1 var(--title);letter-spacing:-.07em}
+#kfit-studies .sun .logo{font-weight:600;letter-spacing:-.055em}
+#kfit-studies .sea .logo{letter-spacing:-.065em}
+#kfit-studies .sky .logo{font-weight:900}
+#kfit-studies .kf .logo svg{color:var(--key)}
+#kfit-studies .kf .inside{padding:0 20px 18px;flex:1;display:flex;flex-direction:column}
+#kfit-studies .kf .day{position:relative;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;min-height:103px}
+#kfit-studies .kf .day>svg{position:absolute;width:46%;right:-20px;height:auto;bottom:0}
+#kfit-studies .kf h2,#kfit-studies .kf h3{margin:0;color:var(--ink);font-family:var(--title);letter-spacing:-.045em;text-wrap:balance}
+#kfit-studies .kf h2{font-size:34px;line-height:1.18;font-weight:800}
+#kfit-studies .kf h3{font-size:19px;line-height:1.3;font-weight:750;letter-spacing:-.035em}
+#kfit-studies .sun h2{font-size:42px;font-weight:500}
+#kfit-studies .sun h3{font-size:22px;font-weight:500}
+#kfit-studies .sky h2{font-weight:800}
+#kfit-studies .kf .muted{color:var(--dim);font-size:13px;font-weight:500}
+#kfit-studies .kf .day .muted{margin-top:5px}
+#kfit-studies .kf .week{display:grid;grid-template-columns:repeat(7,1fr);padding:13px 0 12px;margin:14px 0 22px;border-block:1px solid var(--line)}
+#kfit-studies .kf .date{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--dim);padding:3px 0}
+#kfit-studies .kf .date b{display:grid;place-items:center;line-height:1;width:31px;height:31px;font-size:15px;color:var(--ink);border-radius:50%}
+#kfit-studies .kf .date:after{content:'';display:block;width:4px;height:4px;border-radius:50%}
+#kfit-studies .kf .trained:after{background:var(--key)}
+#kfit-studies .kf .selected b{background:var(--key);color:var(--on)}
+#kfit-studies .kf .selected{color:var(--key);font-weight:800}
+#kfit-studies .kf .rows{margin:12px 0 16px}
+#kfit-studies .sun .rows{background:var(--tile);border-radius:var(--round);padding:0 14px;box-shadow:0 2px 8px #5a362407}
+#kfit-studies .kf .move{display:flex;align-items:center;width:100%;gap:11px;min-height:69px}
+#kfit-studies .kf .move+.move{border-top:1px solid var(--line)}
+#kfit-studies .kf .move .name{flex:1;font-weight:700;font-size:15px;letter-spacing:-.025em}
+#kfit-studies .kf .move .muted{display:block;font-size:12px;margin-top:3px;letter-spacing:0}
+#kfit-studies .kf .symbol{display:grid;place-items:center;color:var(--key);background:var(--soft);width:40px;height:40px;border-radius:50%}
+#kfit-studies .sun .move:nth-child(2) .symbol{background:#e6ecdd;color:#4c6b4a}
+#kfit-studies .sun .move:nth-child(3) .symbol{background:#fcf0d0;color:#946320}
+#kfit-studies .kf .end{color:var(--dim)}
+#kfit-studies .kf .done{color:var(--key)}
+#kfit-studies .kf .add{display:flex;align-items:center;justify-content:center;gap:8px;background:var(--key);color:var(--on);border-radius:40px;width:100%;height:49px;font-weight:700;font-size:15px}
+#kfit-studies .kf .foot{display:flex;justify-content:space-evenly;border-top:1px solid var(--line);padding:13px 0 16px;color:var(--dim)}
+#kfit-studies .kf .foot span{width:30%;display:grid;justify-items:center;gap:4px;font-weight:600;font-size:11px}
+#kfit-studies .kf .foot span:first-child{color:var(--key);font-weight:800}
+#kfit-studies .sea .week{margin:0 0 21px;background:var(--tile);border:0;padding:9px;border-radius:var(--round)}
+#kfit-studies .sea .date{gap:2px}
+#kfit-studies .sea .selected{color:var(--on);background:var(--key);border-radius:10px}
+#kfit-studies .sea .selected.trained:after{background:var(--on)}
+#kfit-studies .sea .day{min-height:84px;margin-bottom:7px}
+#kfit-studies .sea .day>svg{width:70px;right:4px;top:7px}
+#kfit-studies .sea .move{background:var(--tile);border-radius:var(--round);margin-bottom:8px;padding:0 13px;min-height:66px;border:0}
+#kfit-studies .sea .move+.move{border:0}
+#kfit-studies .sea .move:last-child{margin-bottom:0}
+#kfit-studies .sea .symbol{border-radius:11px}
+#kfit-studies .sea .add{border-radius:var(--round)}
+#kfit-studies .sea .foot{background:var(--tile);border:0}
+#kfit-studies .sky .day{padding:0 17px;min-height:112px;background:var(--tile);border-radius:var(--round);overflow:hidden;margin-bottom:22px}
+#kfit-studies .sky .day>svg{right:0;width:43%}
+#kfit-studies .sky .week{margin:auto 0 0;border:0;padding:13px 0 0}
+#kfit-studies .sky .symbol{background:var(--tile);border-radius:13px}
+#kfit-studies .sky .done{color:#a4e3d3}
+#kfit-studies .sky .rows{margin-top:3px}
+#kfit-studies .sky .move{min-height:66px}
+#kfit-studies .kf .empty{min-height:220px;display:grid;justify-items:center;align-content:center;text-align:center;gap:9px}
+#kfit-studies .kf .empty svg{color:var(--key);margin-bottom:6px}
+#kfit-studies .kf .back{display:flex;align-items:center;gap:6px;color:var(--key);font-weight:700;min-height:44px}
+#kfit-studies .kf .lift{padding:8px 0 17px}
+#kfit-studies .kf .lift h2{font-size:29px;margin-bottom:5px}
+#kfit-studies .kf .rest{display:flex;gap:10px;align-items:center;background:var(--soft);padding:15px;border-radius:var(--round);color:var(--key);font-weight:700}
+#kfit-studies .kf .rest b{margin-left:auto;font-size:21px}
+#kfit-studies .kf .sets{margin:22px 0 17px}
+#kfit-studies .kf .set{display:grid;grid-template-columns:34px 1fr 1fr 46px;text-align:center;gap:9px;align-items:center;min-height:58px;font-size:16px;font-weight:700}
+#kfit-studies .kf .labels{color:var(--dim);font-size:12px;min-height:26px;font-weight:600}
+#kfit-studies .kf .set .value{border-radius:12px;line-height:44px;background:var(--tile)}
+#kfit-studies .kf .check{width:44px;height:44px;display:grid;place-items:center;border-radius:14px;color:var(--dim);box-shadow:inset 0 0 0 1px var(--line)}
+#kfit-studies .kf .check[aria-pressed=true]{color:var(--on);background:var(--key);box-shadow:none}
+#kfit-studies .kf .previous{margin:0 0 18px;display:flex;align-items:center;gap:6px;font-size:12px;color:var(--dim)}
+@media(max-width:360px){
+  #kfit-studies .kf .inside{padding-inline:14px}
+  #kfit-studies .kf .day>svg{width:41%;right:-14px}
+  #kfit-studies .sea .day>svg{width:62px;right:0}
+  #kfit-studies .sky .day>svg{width:39%;right:0}
+  #kfit-studies .kf .move{gap:8px}
+  #kfit-studies .kf .move .name{font-size:14px}
+}
+</style>
+<script>
+(()=>{
+const root=document.getElementById('kfit-studies');
+const phones=[...root.querySelectorAll('.kf')];
+const icons=(name,size=20)=>name==='rowing'?
+  svg('0 0 24 24','<circle cx="6" cy="5" r="2"/><path d="M6 10l1 7h6l3-4 4 5M6 10l5 2 5-3m1-2v4m0-2h5M3 20h18"/>','width="21" height="21" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"'):
+  '<i data-lucide="'+name+'" width="'+size+'" height="'+size+'" aria-hidden="true"></i>';
+const svg=(box,body,attrs='')=>'<svg aria-hidden="true" viewBox="'+box+'" fill="none" '+attrs+'>'+body+'</svg>';
+const marks=[
+  '<g stroke="currentColor" stroke-width="3.6" stroke-linecap="round">'+Array.from({length:9},(_,j)=>'<path d="M17 7V2" transform="rotate('+(j*22.5-90)+' 17 17)"/>').join('')+'</g><path d="M9 18a8 8 0 0 1 16 0M1 22h32q-5 9-16 9T1 22" fill="currentColor"/>',
+  '<path d="M3 30V11Q3 2 12 2V21Q12 30 3 30M15 18C15 8 22 2 32 2C32 11 25 18 15 18M15 21C24 18 30 22 32 31C23 33 17 30 15 21" fill="currentColor"/>',
+  '<path d="M6 4v25M7 20C15 16 21 11 24 5M13 17Q20 31 29 27" stroke="currentColor" stroke-width="5.5" stroke-linecap="round"/><circle cx="27" cy="15" r="3" fill="#ffcb9d"/>'
+];
+function hills(){
+  const lines=Array.from({length:10},(_,n)=>'<path d="M0 '+(94+n*3)+' Q40 '+(58+n*4)+' 88 '+(82+n*3)+' T174 '+(78+n*4)+'" stroke="#f9d19c" stroke-width=".85"/>').join('');
+  return svg('0 0 170 118','<circle cx="102" cy="46" r="28" fill="#f1a85b"/><path d="M0 81Q29 38 66 56T170 39V118H0Z" fill="#f2d6ad"/><path d="M28 102Q62 60 102 65T170 45V118H28Z" fill="#d87a51"/><path d="M0 94Q32 56 88 82T170 73V118H0Z" fill="#aa492f"/>'+lines+'<path d="M32 34q4 -1 6 3 1 -5 6 -6 M49 23q3 -1 5 2 1 -4 5 -5" stroke="#754332" stroke-width="1.5" stroke-linecap="round"/>','style="mask-image:linear-gradient(90deg,transparent,#000 27%)"');
+}
+function moon(){
+  return svg('0 0 146 117','<circle cx="91" cy="57" r="52" stroke="#464966"/><circle cx="91" cy="57" r="73" stroke="#383c58"/><circle cx="91" cy="57" r="33" fill="#c1b4ff"/><circle cx="102" cy="47" r="26" fill="#8884d5"/><ellipse cx="88" cy="59" rx="65" ry="12" transform="rotate(-26 88 59)" stroke="#f4d1af" stroke-width="1.6"/><path d="M58 57a33 33 0 0 1 66 0Q98 71 58 57" fill="#c1b4ff"/><circle cx="102" cy="47" r="26" fill="#8884d5"/><path d="M43 15q0 9-9 10 9 0 9 10 1-10 10-10-10-1-10-10M121 81q0 7-7 8 7 0 7 8 1-8 8-8-8-1-8-8" fill="#ffe0b6"/><g fill="#fff5ea"><circle cx="58" cy="97" r="2"/><circle cx="22" cy="55" r="1.4"/><circle cx="128" cy="16" r="1.5"/></g>');
+}
+function ring(count){
+  const total=checks.flat().length;
+  return svg('0 0 72 72','<circle cx="36" cy="36" r="31" stroke="var(--soft)" stroke-width="6"/><circle cx="36" cy="36" r="31" fill="none" pathLength="'+total+'" stroke="var(--key)" stroke-width="6" stroke-linecap="round" transform="rotate(-90 36 36)" stroke-dasharray="'+count+' '+total+'"/><text x="36" y="41" fill="var(--ink)" text-anchor="middle" font-size="15" font-weight="800">'+count+'/'+total+'</text>');
+}
+const moves=[
+  ['Bench press','135','dumbbell',[135,135,135],[10,8,8]],
+  ['Seated row','90','rowing',[90,90,90],[12,10,10]],
+  ['Shoulder press','30','biceps-flexed',[30,30,30],[10,10,8]]
+];
+const start=()=>[[true,true,true],[true,true,true],[true,true,false]];
+let checks=start(),view='workout',active=2;
+const preferences=phones.map((p,i)=>({accent:['#ad492e','#076a76','#c2b5ff'][i],art:true,round:[18,14,24][i]}));
+const count=a=>a.filter(Boolean).length;
+function week(empty){
+  return '<div class="week" aria-label="Week of December 13">'+[...'SMTWTFS'].map((d,j)=>'<span class="date '+(j===4?'selected ':'')+([0,2].includes(j)||(!empty&&j===4)?'trained':'')+'">'+d+'<b>'+(13+j)+'</b></span>').join('')+'</div>';
+}
+function row(m,j){
+  const done=count(checks[j]),total=checks[j].length;
+  return '<button class="move cursor-interaction" data-move="'+j+'"><span class="symbol">'+icons(m[2],21)+'</span><span class="name">'+m[0]+'<span class="muted">'+done+' of '+total+' sets &nbsp;·&nbsp; '+m[1]+' lb</span></span><span class="'+(done===total?'done':'end')+'">'+icons(done===total?'circle-check':'chevron-right',18)+'</span></button>';
+}
+function action(label,attr){
+  return '<button class="add cursor-interaction" '+attr+'>'+icons('plus',19)+label+'</button>';
+}
+function workout(i){
+  const empty=view==='empty',total=count(checks.flat()),weekStrip=week(empty);
+  const art=[hills(),empty?icons('waves',46):ring(total),moon()][i];
+  const day='<div class="day"><h2>'+(i===1?'Workout log':'Today')+'</h2><div class="muted">Thursday, December 17</div>'+(preferences[i].art?art:'')+'</div>';
+  const list=empty?'<div class="empty">'+icons('dumbbell',37)+'<h3>Ready when you are</h3><div class="muted">Add an exercise to log your first set.</div></div>':
+    '<div class="lineup"><h3>Exercises</h3><span class="muted">'+total+' sets done</span></div><div class="rows">'+moves.map(row).join('')+'</div>';
+  return (i===1?weekStrip:'')+day+(i===0?weekStrip:'')+list+action('Add exercise','data-action="pick"')+(i===2?weekStrip:'');
+}
+const back=()=>'<button class="back cursor-interaction" data-action="back">'+icons('arrow-left',17)+' Workout log</button>';
+function sets(){
+  const m=moves[active],done=count(checks[active]);
+  return back()+'<div class="lift"><h2>'+m[0]+'</h2><div class="muted">'+done+' of '+checks[active].length+' sets done</div></div>'+
+    '<div class="rest">'+icons('timer',21)+' Rest <b>1:12</b>'+icons('pause',18)+'</div>'+
+    '<div class="sets"><div class="set labels"><span>Set</span><span>Weight (lb)</span><span>Reps</span><span>Done</span></div>'+
+    checks[active].map((flag,n)=>'<div class="set"><span>'+(n+1)+'</span><span class="value">'+m[3][Math.min(n,2)]+'</span><span class="value">'+m[4][Math.min(n,2)]+'</span><button class="check cursor-interaction" aria-label="Complete set '+(n+1)+'" aria-pressed="'+flag+'" data-check="'+n+'">'+icons('check',21)+'</button></div>').join('')+
+    '</div><div class="previous">'+icons('history',16)+'Last time &nbsp; '+m[1]+' lb × '+m[4].join(', ')+' reps</div>'+action('Add set','data-action="add"');
+}
+function render(){
+  root.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===view));
+  phones.forEach((p,i)=>{
+    const pref=preferences[i];
+    p.style.setProperty('--key',pref.accent);
+    p.style.setProperty('--round',pref.round+'px');
+    const bar='<div class="bar"><span class="logo">'+svg('0 0 34 34',marks[i],'width="31" height="31"')+'kfit</span><span class="tools">'+icons('calendar-days')+icons('settings-2')+'</span></div>';
+    const foot='<div class="foot"><span>'+icons('notebook-pen')+'Workout log</span><span>'+icons('layers')+'Exercises</span><span>'+icons('chart-no-axes-column-increasing')+'History</span></div>';
+    const picker=back()+'<div class="lift"><h2>Add exercise</h2></div><h3>Recent exercises</h3><div class="rows">'+moves.map((m,j)=>'<button class="move cursor-interaction" data-move="'+j+'"><span class="symbol">'+icons(m[2])+'</span><span class="name">'+m[0]+'</span>'+icons('plus')+'</button>').join('')+'</div>';
+    p.innerHTML=bar+'<div class="inside">'+(view==='sets'?sets():view==='pick'?picker:workout(i))+'</div>'+foot;
+  });
+  if(globalThis.lucide)lucide.createIcons({attrs:{width:20,height:20}});
+}
+function restore(state){
+  const s=state?.privateContent;
+  if(s && ['empty','workout','sets','pick'].includes(s.view) && [0,1,2].includes(s.active)){
+    view=s.view;active=s.active;
+    if(Array.isArray(s.checks)&&s.checks.length===3&&s.checks.every(a=>Array.isArray(a)&&a.length>=3&&a.length<=12&&a.every(b=>typeof b==='boolean')))checks=s.checks;
+  }
+  render();
+}
+restore(window.openai?.widgetState);
+window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState)});
+root.addEventListener('click',e=>{
+  const b=e.target.closest('button');
+  if(!b)return;
+  const d=b.dataset;
+  const phone=phones.indexOf(b.closest('.kf'));
+  if(d.view){view=d.view;if(view==='sets')active=2}
+  else if(d.move!==undefined){active=Number(d.move);view='sets'}
+  else if(d.action==='back')view='workout';
+  else if(d.action==='pick')view='pick';
+  else if(d.action==='add'){checks[active].push(false)}
+  else if(d.check!==undefined)checks[active][Number(d.check)]=!checks[active][Number(d.check)];
+  else return;
+  render();
+  if(d.check!==undefined)phones[phone].querySelectorAll('[data-check]')[Number(d.check)].focus({preventScroll:true});
+  window.openai?.setWidgetState?.({modelContent:null,privateContent:{view,active,checks}})?.catch(()=>{});
+});
+if(globalThis.Tweak)phones.forEach((p,i)=>{
+  const t=new Tweak({container:p,onChange:render});
+  t.addColorPicker(preferences[i],'accent',{label:'Accent',reference:'--key'});
+  t.addToggle(preferences[i],'art',{label:'Header artwork'});
+  t.addSlider(preferences[i],'round',{label:'Corner radius',min:0,max:28,unit:'px'});
+});
+})();
+</script>

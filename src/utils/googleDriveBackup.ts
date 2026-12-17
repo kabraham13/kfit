@@ -1,4 +1,4 @@
-import { exportWorkoutCSV } from './csvHandler';
+import { exportDataBackup } from './dataBackup';
 import { todayISO } from './date';
 
 const SCOPES = 'https://www.googleapis.com/auth/drive.file';
@@ -26,7 +26,7 @@ const MAX_BACKUPS_TO_RETAIN = 7; // Keep rolling 7 most recent backups (1 week)
 const TOKEN_REFRESH_MARGIN_MS = 5 * 60 * 1000;
 
 const DEFAULT_CLIENT_ID =
-  (import.meta as any).env?.VITE_GOOGLE_CLIENT_ID ||
+  import.meta.env.VITE_GOOGLE_CLIENT_ID ||
   '727165202795-3e4em19rp6c5neeos6sk92t5dv66i54r.apps.googleusercontent.com';
 
 export interface RenewDiagnostic {
@@ -157,7 +157,7 @@ function classify(code: string, message: string): TokenRenewError {
 
 function asRenewError(err: unknown): TokenRenewError {
   if (err instanceof TokenRenewError) return err;
-  const message = (err as any)?.message || 'Unknown error renewing Google Drive access.';
+  const message = err instanceof Error ? err.message : 'Unknown error renewing Google Drive access.';
   return new TokenRenewError(message, 'unknown', true);
 }
 
@@ -228,9 +228,23 @@ function notifyStatusChanged() {
 
 // --- Google Identity Services -------------------------------------------------
 
+interface TokenClient {
+  requestAccessToken(options: { prompt: string }): void;
+}
+
+interface GoogleOAuth {
+  initTokenClient(options: {
+    client_id: string;
+    scope: string;
+    callback(response: { access_token?: string; expires_in?: number | string; error?: string; error_description?: string }): void;
+    error_callback(error: { type?: string; message?: string }): void;
+  }): TokenClient;
+  revoke(token: string, callback: () => void): void;
+}
+
 declare global {
   interface Window {
-    google?: any;
+    google?: { accounts: { oauth2: GoogleOAuth } };
   }
 }
 
@@ -262,7 +276,7 @@ function loadGisScript(): Promise<void> {
   return gisLoadPromise;
 }
 
-let tokenClient: any = null;
+let tokenClient: TokenClient | null = null;
 /** Resolver for the in-flight token request; GIS reports results via callback. */
 let pendingTokenRequest: {
   resolve: (token: string) => void;
@@ -273,10 +287,12 @@ async function getTokenClient(clientId?: string) {
   await loadGisScript();
   if (tokenClient) return tokenClient;
 
-  tokenClient = window.google.accounts.oauth2.initTokenClient({
+  const oauth = window.google?.accounts?.oauth2;
+  if (!oauth) throw new TokenRenewError('Could not load Google sign-in.', 'script_load_failed', true);
+  tokenClient = oauth.initTokenClient({
     client_id: clientId || DEFAULT_CLIENT_ID,
     scope: SCOPES,
-    callback: (response: any) => {
+    callback: (response) => {
       const pending = pendingTokenRequest;
       pendingTokenRequest = null;
       if (!pending) return;
@@ -297,7 +313,7 @@ async function getTokenClient(clientId?: string) {
       markHealthy();
       pending.resolve(response.access_token);
     },
-    error_callback: (err: any) => {
+    error_callback: (err) => {
       const pending = pendingTokenRequest;
       pendingTokenRequest = null;
       // GIS reports `type` here: popup_failed_to_open (blocked, because a silent
@@ -365,12 +381,12 @@ async function requestToken(interactive: boolean, clientId?: string): Promise<st
         // a genuinely first-time link needs the consent screen.
         prompt: interactive && localStorage.getItem(STORAGE_KEY_LINKED) !== 'true' ? 'consent' : '',
       });
-    } catch (err: any) {
+    } catch (err) {
       window.clearTimeout(timeoutId);
       pendingTokenRequest = null;
       reject(
         new TokenRenewError(
-          err?.message || 'Could not start Google authorization.',
+          err instanceof Error ? err.message : 'Could not start Google authorization.',
           'request_failed',
           true
         )
@@ -520,23 +536,23 @@ async function driveFetch(url: string, init: RequestInit = {}, isRetry = false):
 }
 
 /**
- * Uploads the current CSV backup to the user's Google Drive inside the
+ * Uploads a snapshot of all local app data to the user's Google Drive inside the
  * 'kfit_backups' folder, then purges all but the 7 most recent backups.
  */
 export async function uploadBackupToGoogleDrive(): Promise<{ filename: string; fileId: string }> {
-  const csvData = await exportWorkoutCSV();
+  const backupData = await exportDataBackup();
   const dateStr = todayISO();
-  const filename = `kfit_export_${dateStr}.csv`;
+  const filename = `kfit_backup_${dateStr}.json`;
 
   const folderId = await getOrCreateBackupFolder();
 
   const metadata = {
     name: filename,
-    mimeType: 'text/csv',
+    mimeType: 'application/json',
     parents: folderId ? [folderId] : [],
   };
 
-  // Randomised so a boundary string can never collide with CSV contents and
+  // Randomised so a boundary string can never collide with backup contents and
   // truncate the upload.
   const boundary = `kfit_${Math.random().toString(36).slice(2)}_${Date.now()}`;
   const delimiter = `\r\n--${boundary}\r\n`;
@@ -547,8 +563,8 @@ export async function uploadBackupToGoogleDrive(): Promise<{ filename: string; f
     'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
     JSON.stringify(metadata) +
     delimiter +
-    'Content-Type: text/csv\r\n\r\n' +
-    csvData +
+    'Content-Type: application/json; charset=UTF-8\r\n\r\n' +
+    backupData +
     closeDelimiter;
 
   const res = await driveFetch(
@@ -572,7 +588,8 @@ export async function uploadBackupToGoogleDrive(): Promise<{ filename: string; f
   // Verify before the cleanup pass is allowed to delete anything. A truncated
   // or empty upload still returns 200, and deleting older backups on the
   // strength of a bad one is how a backup system loses data.
-  const expectedBytes = new Blob([csvData]).size;
+  const expectedBytes = new Blob([backupData]).size;
+  let verified = false;
   try {
     const check = await driveFetch(
       `https://www.googleapis.com/drive/v3/files/${fileJson.id}?fields=size`
@@ -580,7 +597,8 @@ export async function uploadBackupToGoogleDrive(): Promise<{ filename: string; f
     if (check.ok) {
       const meta = await check.json();
       const actual = Number(meta.size);
-      if (Number.isFinite(actual) && actual !== expectedBytes) {
+      verified = Number.isFinite(actual) && actual === expectedBytes;
+      if (Number.isFinite(actual) && !verified) {
         setSyncError('Backup upload looked incomplete — older backups were kept.');
         notifyStatusChanged();
         throw new Error(
@@ -588,8 +606,8 @@ export async function uploadBackupToGoogleDrive(): Promise<{ filename: string; f
         );
       }
     }
-  } catch (err: any) {
-    if (err?.message?.startsWith('Backup verification failed')) throw err;
+  } catch (err) {
+    if (err instanceof Error && err.message.startsWith('Backup verification failed')) throw err;
     // A failed verification request is not proof of a bad upload; carry on but
     // skip the destructive cleanup below.
     console.warn('Could not verify backup upload:', err);
@@ -605,7 +623,7 @@ export async function uploadBackupToGoogleDrive(): Promise<{ filename: string; f
   localStorage.setItem(STORAGE_KEY_LAST_BACKUP_MS, String(nowMs));
   markHealthy();
 
-  await cleanUpOldBackups(folderId, MAX_BACKUPS_TO_RETAIN);
+  if (verified) await cleanUpOldBackups(folderId, MAX_BACKUPS_TO_RETAIN);
 
   return { filename, fileId: fileJson.id };
 }
@@ -623,7 +641,7 @@ async function cleanUpOldBackups(folderId: string | null, keepCount = MAX_BACKUP
     if (!res.ok) return;
 
     const data = await res.json();
-    const files = data.files || [];
+    const files: Array<{ id: string; name: string; createdTime: string }> = data.files || [];
 
     // Retain by distinct calendar day, not by file count. Drive allows
     // duplicate filenames, so several manual backups in one day used to evict
@@ -632,6 +650,7 @@ async function cleanUpOldBackups(folderId: string | null, keepCount = MAX_BACKUP
     const doomed: Array<{ id: string; name: string }> = [];
 
     for (const f of files) {
+      if (!/^kfit_(export_\d{4}-\d{2}-\d{2}\.csv|backup_\d{4}-\d{2}-\d{2}\.json)$/.test(f.name)) continue;
       const day = String(f.createdTime || '').split('T')[0];
       if (seenDays.size < keepCount || seenDays.has(day)) {
         seenDays.add(day);
@@ -746,11 +765,11 @@ export async function triggerAutoBackupIfEnabled(force = false): Promise<boolean
     await uploadBackupToGoogleDrive();
     console.log('24-hour daily auto-backup to Google Drive completed successfully.');
     return true;
-  } catch (e: any) {
+  } catch (e) {
     // Record it so Settings can show what happened. This used to be a bare
     // console.warn, which is why the broken link went unnoticed.
     console.warn('Auto-backup background sync warning:', e);
-    setSyncError(e?.message || 'Automatic backup failed.');
+    setSyncError(e instanceof Error ? e.message : 'Automatic backup failed.');
     notifyStatusChanged();
     return false;
   }

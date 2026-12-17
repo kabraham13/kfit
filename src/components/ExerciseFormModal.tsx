@@ -4,6 +4,7 @@ import { X, Trash2, AlertTriangle } from 'lucide-react';
 import { db, Equipment, Exercise, TrackingType } from '../db';
 import { TRACKING_TYPE_OPTIONS, trackingTypeOf } from '../utils/tracking';
 import { defaultPlatesFor, formatPlate, inferEquipment } from '../utils/plates';
+import { defaultWeightIncrement, formatMeasurement } from '../utils/units';
 
 interface ExerciseFormModalProps {
   /** Pass an exercise to edit it; omit to create a new one. */
@@ -51,8 +52,12 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
     exercise?.equipment ?? ''
   );
   const [barWeight, setBarWeight] = useState<string>(
-    exercise?.barWeight !== undefined ? String(exercise.barWeight) : ''
+    exercise?.barWeight !== undefined ? formatMeasurement(exercise.barWeight) : ''
   );
+  const [weightIncrement, setWeightIncrement] = useState(
+    exercise?.weightIncrement !== undefined ? formatMeasurement(exercise.weightIncrement) : ''
+  );
+  const [restSeconds, setRestSeconds] = useState(exercise?.restSeconds?.toString() ?? '');
   const [showAddedWeight, setShowAddedWeight] = useState<boolean>(
     exercise?.showAddedWeight ?? false
   );
@@ -95,11 +100,19 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
     if (!trimmedName) return;
 
     const cat = categories?.find((c) => c.id === categoryId);
+    const parsedWeightIncrement = weightIncrement === ''
+      ? undefined
+      : exercise?.weightIncrement !== undefined && weightIncrement === formatMeasurement(exercise.weightIncrement)
+        ? exercise.weightIncrement
+        : Number(weightIncrement);
+    const parsedRestSeconds = restSeconds === '' ? undefined : Number(restSeconds);
     const parsedBarWeight =
       trackingType === 'weight_reps' &&
       effectiveEquipment === 'barbell' &&
       barWeight.trim() !== ''
-        ? Math.max(0, parseFloat(barWeight) || 0)
+        ? exercise?.barWeight !== undefined && barWeight === formatMeasurement(exercise.barWeight)
+          ? exercise.barWeight
+          : Math.max(0, parseFloat(barWeight) || 0)
         : undefined;
 
     const nextEquipment: Equipment | undefined =
@@ -119,6 +132,8 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
         trackingType,
         equipment: nextEquipment,
         barWeight: parsedBarWeight,
+        restSeconds: parsedRestSeconds,
+        weightIncrement: parsedWeightIncrement,
         showAddedWeight:
           trackingType === 'bodyweight_reps' || trackingType === 'time'
             ? showAddedWeight
@@ -148,6 +163,8 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
         trackingType,
         equipment: nextEquipment,
         barWeight: parsedBarWeight,
+        restSeconds: parsedRestSeconds,
+        weightIncrement: parsedWeightIncrement,
         showAddedWeight:
           trackingType === 'bodyweight_reps' || trackingType === 'time'
             ? showAddedWeight
@@ -211,7 +228,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
               id="ex-name"
               type="text"
               required
-              autoFocus
+              autoFocus={!isEditing}
               placeholder="e.g. Incline Dumbbell Press, Dead Hang"
               value={name}
               onChange={(e) => setName(e.target.value)}
@@ -316,7 +333,7 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
                       id="ex-bar-weight"
                       type="number"
                       inputMode="decimal"
-                      step="0.5"
+                      step="any"
                       min="0"
                       value={barWeight}
                       placeholder={`${formatPlate(defaultBar)} (gym default)`}
@@ -357,6 +374,51 @@ export const ExerciseFormModal: React.FC<ExerciseFormModalProps> = ({
               />
             </label>
           )}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <label htmlFor="ex-rest-seconds" className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+                Rest timer (seconds)
+              </label>
+              <input
+                id="ex-rest-seconds"
+                type="number"
+                inputMode="numeric"
+                min="0"
+                step="1"
+                value={restSeconds}
+                placeholder={`${settings?.defaultRestTimerSeconds ?? 90} (default)`}
+                onChange={(event) => setRestSeconds(event.currentTarget.value)}
+                aria-describedby="ex-rest-seconds-hint"
+                className="w-full bg-well border border-edge focus:border-brand-500 text-zinc-100 placeholder:text-zinc-600 px-3.5 py-2 rounded-lg text-sm outline-none transition"
+              />
+              <p id="ex-rest-seconds-hint" className="mt-1 text-[11px] text-zinc-500">
+                Enter 0 to skip automatic rest.
+              </p>
+            </div>
+            {trackingType !== 'cardio' && (
+              <div>
+                <label htmlFor="ex-weight-increment" className="block text-[11px] font-semibold uppercase tracking-wider text-zinc-400 mb-1.5">
+                  Weight step ({weightUnit})
+                </label>
+                <input
+                  id="ex-weight-increment"
+                  type="number"
+                  inputMode="decimal"
+                  min="0"
+                  step="any"
+                  value={weightIncrement}
+                  placeholder={`${defaultWeightIncrement(weightUnit)} (default)`}
+                  onChange={(event) => {
+                    const input = event.currentTarget;
+                    input.setCustomValidity(input.valueAsNumber === 0 ? 'Enter a weight step above zero.' : '');
+                    setWeightIncrement(input.value);
+                  }}
+                  className="w-full bg-well border border-edge focus:border-brand-500 text-zinc-100 placeholder:text-zinc-600 px-3.5 py-2 rounded-lg text-sm outline-none transition"
+                />
+              </div>
+            )}
+          </div>
 
           {/* Actions */}
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-edge">

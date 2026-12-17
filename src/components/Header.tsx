@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Settings, Calendar, ChevronLeft, ChevronRight, Pause, Play, Square, Timer } from 'lucide-react';
+import { Settings2, Calendar, ChevronLeft, ChevronRight, Pause, Play, Square, Timer } from 'lucide-react';
 import { BottomNav } from './BottomNav';
 import { MonthCalendarModal } from './MonthCalendarModal';
 import { parseLocalDate, toLocalISODate, todayISO } from '../utils/date';
@@ -57,7 +57,7 @@ export const Header: React.FC<HeaderProps> = ({
 
   return (
     <>
-    <header className="sticky top-0 z-30 bg-canvas border-b border-edge">
+    <header className="sticky top-0 z-30 bg-canvas">
       <div className="header-row shell-width mx-auto px-4 h-16 flex items-center justify-between gap-2">
         {/* Brand Wordmark */}
         <button
@@ -73,11 +73,11 @@ export const Header: React.FC<HeaderProps> = ({
 
         {/* Date Navigator (Workout tab) */}
         {activeTab === 'workout' && (
-          <div className="ml-auto flex items-center bg-surface border border-edge rounded-lg p-0.5">
+          <div className="ml-auto flex items-center">
             <button
               onClick={() => shiftDate(-1)}
               aria-label="Previous Day"
-              className="p-1.5 text-zinc-400 hover:text-zinc-100 hover:bg-card rounded-md transition"
+              className="w-9 h-11 grid place-items-center text-zinc-400 hover:text-zinc-100 hover:bg-card rounded-xl transition"
               title="Previous Day"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -86,17 +86,24 @@ export const Header: React.FC<HeaderProps> = ({
             <button
               onClick={() => setIsCalendarOpen(true)}
               aria-label="Open Month Calendar"
-              className="flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-zinc-200 hover:text-brand-400 transition"
+              className="flex items-center gap-1.5 h-11 px-2 text-xs font-semibold text-zinc-200 hover:text-brand-400 transition"
               title="Open Month Calendar"
             >
-              <Calendar className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-              <span>{isToday ? 'Today' : formatDateDisplay(selectedDate)}</span>
+              <Calendar className={isToday ? 'w-5 h-5' : 'w-5 h-5 hidden sm:block'} />
+              <time dateTime={selectedDate} className="contents">
+              {!isToday && (
+                <span className="sm:hidden whitespace-nowrap">
+                  {parseLocalDate(selectedDate).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}
+                </span>
+              )}
+              <span className="hidden sm:inline">{isToday ? 'Today' : formatDateDisplay(selectedDate)}</span>
+              </time>
             </button>
 
             <button
               onClick={() => shiftDate(1)}
               aria-label="Next Day"
-              className="p-1.5 text-zinc-400 hover:text-zinc-100 hover:bg-card rounded-md transition"
+              className="w-9 h-11 grid place-items-center text-zinc-400 hover:text-zinc-100 hover:bg-card rounded-xl transition"
               title="Next Day"
             >
               <ChevronRight className="w-4 h-4" />
@@ -108,14 +115,14 @@ export const Header: React.FC<HeaderProps> = ({
         <button
           onClick={() => setActiveTab(activeTab === 'settings' ? 'workout' : 'settings')}
           aria-label="Settings and Backup"
-          className={`p-2 rounded-lg border transition ${
+          className={`w-11 h-11 grid place-items-center rounded-xl transition ${
             activeTab === 'settings'
-              ? 'bg-brand-500 border-brand-500 text-zinc-950'
-              : 'bg-surface border-edge text-zinc-400 hover:text-zinc-100 hover:border-zinc-700'
+              ? 'bg-brand-500 text-zinc-950'
+              : 'text-zinc-200 hover:text-zinc-100 hover:bg-card'
           }`}
           title="Settings & Backup"
         >
-          <Settings className="w-4 h-4" />
+          <Settings2 className="w-5 h-5" />
         </button>
       </div>
 

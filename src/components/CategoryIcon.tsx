@@ -29,10 +29,3 @@ export function CategoryIcon({ categoryName = '', categoryId = '', className = '
   const Icon = key.includes('cardio') ? HeartPulse : key.includes('timed') ? Timer : key.includes('bodyweight') ? Activity : Dumbbell;
   return <Icon {...props} />;
 }
-
-export function getCategoryBadgeStyle(categoryName = '', categoryId = '') {
-  const key = `${categoryId} ${categoryName}`.toLowerCase();
-  if (key.includes('cardio')) return 'bg-[#382d28] border-[#544035] text-[#e6b697]';
-  if (/back|leg|core|bodyweight/.test(key)) return 'bg-[#263532] border-[#394b46] text-[#a6cdc0]';
-  return 'bg-[#323829] border-[#454c39] text-[#d1ddac]';
-}

@@ -36,7 +36,7 @@ no data leaving your phone unless you explicitly link Google Drive.
   folder in your own Drive once every 24 hours, keeping a rolling 7 most recent
   backups. Uses the `drive.file` scope, so kfit can only ever see files it
   created — not the rest of your Drive.
-- **OLED Minimalist UI.** Pure pitch-dark (`#09090b`) theme with solid zinc cards, high-contrast tabular typography, electric blue CTAs, and emerald set completion indicators.
+- **Dusk theme.** Charcoal backgrounds, lilac controls, rounded exercise cards and a different offline landscape for each day of the week.
 - **lbs / kg** throughout, with cardio (distance and time) supported alongside
   weight training.
 

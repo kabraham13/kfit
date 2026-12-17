@@ -1,6 +1,17 @@
 import confetti from 'canvas-confetti';
-import { db, TrackingType, WorkoutSet } from '../db';
+import { db } from '../db';
+import type { TrackingType, WorkoutSet } from '../db';
 import { formatDuration, distanceUnitShort } from './tracking';
+import { formatMeasurement } from './units';
+
+type RecordMetric = 'weight' | 'estimatedMax' | 'reps' | 'hold' | 'distance' | 'duration';
+
+export interface SetRecord {
+  metric: RecordMetric;
+  status: 'new' | 'tie';
+  value: number;
+  weight?: number;
+}
 
 export interface PREvaluation {
   isAnyPR: boolean;
@@ -15,159 +26,165 @@ export interface PREvaluation {
   prLabel: string | null;
 }
 
+interface RecordEvaluation {
+  set: WorkoutSet;
+  isBaseline: boolean;
+  records: SetRecord[];
+  previousMaxWeight: number;
+  previous1RM: number;
+  calculated1RM: number;
+}
+
 export function calculate1RM(weight: number, reps: number): number {
-  if (reps <= 0 || weight <= 0) return 0;
+  if (reps <= 0 || weight <= 0 || !Number.isFinite(weight) || !Number.isFinite(reps)) return 0;
   if (reps === 1) return weight;
-  // Cap effective reps at 12 to prevent wild 1RM overestimations on high-rep sets
+  // Cap effective reps at 12 to prevent wild 1RM overestimations on high-rep sets.
   const effectiveReps = Math.min(reps, 12);
   return Math.round(weight * (1 + effectiveReps / 30) * 10) / 10;
+}
+
+function compareSetOrder(a: WorkoutSet, b: WorkoutSet): number {
+  return a.date.localeCompare(b.date) || a.setOrder - b.setOrder || (a.id ?? a.timestamp) - (b.id ?? b.timestamp);
+}
+
+/**
+ * Projects an exercise's record timeline in calendar and set order. The first
+ * valid result establishes a baseline, then strict improvements and ties are
+ * tracked against sets that came before them.
+ */
+export function evaluateExerciseRecords(
+  sets: readonly WorkoutSet[],
+  type: TrackingType,
+): RecordEvaluation[] {
+  const workingSets = sets.filter((set) => set.isCompleted && !set.isWarmup).sort(compareSetOrder);
+  const bestByMetric = new Map<RecordMetric, number>();
+  const bestRepsByWeight = new Map<number, number>();
+  let hasBaseline = false;
+
+  return workingSets.map((set) => {
+    const records: SetRecord[] = [];
+    const weight = Number.isFinite(set.weight) ? set.weight : 0;
+    const previousMaxWeight = bestByMetric.get('weight') ?? 0;
+    const previous1RM = bestByMetric.get('estimatedMax') ?? 0;
+    const calculated1RM = type === 'weight_reps' ? calculate1RM(weight, set.reps) : 0;
+    let hasResult = false;
+
+    const compareMetric = (
+      metric: RecordMetric,
+      value: number,
+      previous = bestByMetric.get(metric) ?? 0,
+      load?: number,
+    ) => {
+      if (!Number.isFinite(value) || value <= 0) return;
+
+      hasResult = true;
+      // Allow insignificant floating-point error when measurements have been converted.
+      const tied = Math.abs(value - previous) <= Math.max(Math.abs(value), Math.abs(previous)) * 1e-9;
+      if (previous > 0 && (value > previous || tied)) {
+        records.push({ metric, status: tied ? 'tie' : 'new', value, weight: load });
+      }
+      if (metric !== 'reps' && value > previous) bestByMetric.set(metric, value);
+    };
+
+    if (type === 'weight_reps' || type === 'bodyweight_reps') {
+      if (Number.isFinite(set.reps) && set.reps > 0 && (type === 'bodyweight_reps' || weight > 0)) {
+        compareMetric('weight', weight);
+        if (type === 'weight_reps') compareMetric('estimatedMax', calculated1RM);
+
+        const bestAtWeight = bestRepsByWeight.get(weight) ?? 0;
+        let bestComparableReps = bestAtWeight;
+        if (type === 'bodyweight_reps') {
+          for (const [load, reps] of bestRepsByWeight) {
+            if (load > weight) bestComparableReps = Math.max(bestComparableReps, reps);
+          }
+        }
+        compareMetric('reps', set.reps, bestComparableReps, weight);
+        if (set.reps > bestAtWeight) bestRepsByWeight.set(weight, set.reps);
+      }
+    } else if (type === 'time') {
+      compareMetric('hold', set.timeSeconds ?? 0);
+    } else {
+      compareMetric('distance', set.distance ?? 0);
+      compareMetric('duration', set.timeSeconds ?? 0);
+    }
+
+    const isBaseline = hasResult && !hasBaseline;
+    hasBaseline ||= hasResult;
+    return { set, isBaseline, records, previousMaxWeight, previous1RM, calculated1RM };
+  });
+}
+
+export function formatSetRecord(
+  record: SetRecord,
+  type: TrackingType,
+  weightUnit: string,
+  distanceUnit: 'miles' | 'km',
+): string {
+  const value = formatMeasurement(record.value);
+  const load = formatMeasurement(record.weight ?? 0);
+  const unit = distanceUnitShort(distanceUnit);
+
+  switch (record.metric) {
+    case 'weight':
+      return type === 'bodyweight_reps' ? `Added weight · +${value} ${weightUnit}` : `Weight · ${value} ${weightUnit}`;
+    case 'estimatedMax':
+      return `Est. 1RM · ${value} ${weightUnit}`;
+    case 'reps':
+      return record.weight
+        ? `Reps · ${value} reps @ ${type === 'bodyweight_reps' && record.weight > 0 ? '+' : ''}${load} ${weightUnit}`
+        : `Reps · ${value} reps`;
+    case 'hold':
+      return `Hold · ${formatDuration(record.value)}`;
+    case 'distance':
+      return `Distance · ${value} ${unit}`;
+    case 'duration':
+      return `Duration · ${formatDuration(record.value)}`;
+  }
 }
 
 export async function checkAndCelebratePR(
   set: WorkoutSet,
   trackingType: TrackingType,
   weightUnit: string,
-  distanceUnit: 'miles' | 'km' = 'miles'
+  distanceUnit: 'miles' | 'km' = 'miles',
 ): Promise<PREvaluation> {
-  const empty: PREvaluation = {
-    isAnyPR: false,
-    isMaxWeightPR: false,
-    is1RMPR: false,
-    isRepsPR: false,
-    isTimePR: false,
-    isDistancePR: false,
-    previousMaxWeight: 0,
-    previous1RM: 0,
-    calculated1RM: 0,
-    prLabel: null,
-  };
+  const priorSets = set.isCompleted && !set.isWarmup
+    ? await db.workoutSets.where('exerciseId').equals(set.exerciseId).toArray()
+    : [];
 
-  // Warmup sets never count as PRs
-  if (set.isWarmup) return empty;
+  const evaluation = evaluateExerciseRecords(
+    [...priorSets.filter((prior) => prior.id !== set.id && compareSetOrder(prior, set) < 0), set],
+    trackingType,
+  ).find((item) => item.set === set);
+  const newRecords = evaluation?.records.filter((record) => record.status === 'new') ?? [];
+  const bestRecord = newRecords[0];
+  let prLabel = null;
 
-  const previousSets = await db.workoutSets
-    .where('exerciseId')
-    .equals(set.exerciseId)
-    .toArray();
-
-  const historicalSets = previousSets.filter(
-    (s) => s.id !== set.id && s.isCompleted && !s.isWarmup
-  );
-
-  // Only trigger PR when prior history exists for this exercise
-  if (historicalSets.length === 0) return empty;
-
-  let isMaxWeightPR = false;
-  let is1RMPR = false;
-  let isRepsPR = false;
-  let isTimePR = false;
-  let isDistancePR = false;
-  let prevMaxWeight = 0;
-  let prevMax1RM = 0;
-  let calculated1RM = 0;
-  let prLabel: string | null = null;
-
-  if (trackingType === 'weight_reps') {
-    if (set.weight <= 0 || set.reps <= 0) return empty;
-
-    let prevMaxRepsAtWeight = 0;
-    for (const s of historicalSets) {
-      if (s.weight > prevMaxWeight) prevMaxWeight = s.weight;
-      const est = calculate1RM(s.weight, s.reps);
-      if (est > prevMax1RM) prevMax1RM = est;
-      if (s.weight === set.weight && s.reps > prevMaxRepsAtWeight) {
-        prevMaxRepsAtWeight = s.reps;
-      }
+  if (bestRecord) {
+    const detail = formatSetRecord(bestRecord, trackingType, weightUnit, distanceUnit);
+    const divider = detail.indexOf(' · ');
+    prLabel = `New ${detail.slice(0, divider)} PR${detail.slice(divider)}`;
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      confetti({
+        particleCount: 70,
+        spread: 65,
+        origin: { y: 0.72 },
+        colors: ['#debee9', '#e8cbf3', '#a6c9eb', '#f4f4f5'],
+        disableForReducedMotion: true,
+      });
     }
-
-    calculated1RM = calculate1RM(set.weight, set.reps);
-    isMaxWeightPR = set.weight > prevMaxWeight && prevMaxWeight > 0;
-    is1RMPR = calculated1RM > prevMax1RM && prevMax1RM > 0;
-    isRepsPR = set.reps > prevMaxRepsAtWeight && prevMaxRepsAtWeight > 0;
-
-    if (isMaxWeightPR) {
-      prLabel = `New Weight PR · ${set.weight} ${weightUnit}`;
-    } else if (is1RMPR) {
-      prLabel = `New Est. 1RM PR · ${calculated1RM} ${weightUnit}`;
-    } else if (isRepsPR) {
-      prLabel = `New Rep PR · ${set.reps} reps @ ${set.weight} ${weightUnit}`;
-    }
-  } else if (trackingType === 'bodyweight_reps') {
-    if (set.reps <= 0) return empty;
-
-    let prevMaxRepsAtOrAboveWeight = 0;
-    for (const s of historicalSets) {
-      if (s.weight > prevMaxWeight) prevMaxWeight = s.weight;
-      if ((s.weight || 0) >= (set.weight || 0) && s.reps > prevMaxRepsAtOrAboveWeight) {
-        prevMaxRepsAtOrAboveWeight = s.reps;
-      }
-    }
-
-    isMaxWeightPR = set.weight > prevMaxWeight && prevMaxWeight > 0;
-    isRepsPR = set.reps > prevMaxRepsAtOrAboveWeight && prevMaxRepsAtOrAboveWeight > 0;
-
-    if (isMaxWeightPR) {
-      prLabel = `New Added Weight PR · +${set.weight} ${weightUnit}`;
-    } else if (isRepsPR) {
-      prLabel =
-        set.weight > 0
-          ? `New Rep PR · ${set.reps} reps (+${set.weight} ${weightUnit})`
-          : `New Rep PR · ${set.reps} reps`;
-    }
-  } else if (trackingType === 'time') {
-    const secs = set.timeSeconds || 0;
-    if (secs <= 0) return empty;
-
-    let prevMaxTime = 0;
-    for (const s of historicalSets) {
-      if ((s.timeSeconds || 0) > prevMaxTime) prevMaxTime = s.timeSeconds || 0;
-    }
-
-    isTimePR = secs > prevMaxTime && prevMaxTime > 0;
-    if (isTimePR) {
-      prLabel = `New Hold PR · ${formatDuration(secs)}`;
-    }
-  } else if (trackingType === 'cardio') {
-    const dist = set.distance || 0;
-    const secs = set.timeSeconds || 0;
-    let prevMaxDist = 0;
-    let prevMaxTime = 0;
-    for (const s of historicalSets) {
-      if ((s.distance || 0) > prevMaxDist) prevMaxDist = s.distance || 0;
-      if ((s.timeSeconds || 0) > prevMaxTime) prevMaxTime = s.timeSeconds || 0;
-    }
-
-    isDistancePR = dist > prevMaxDist && prevMaxDist > 0;
-    isTimePR = secs > prevMaxTime && prevMaxTime > 0;
-
-    if (isDistancePR) {
-      prLabel = `New Distance PR · ${dist} ${distanceUnitShort(distanceUnit)}`;
-    } else if (isTimePR) {
-      prLabel = `New Duration PR · ${formatDuration(secs)}`;
-    }
-  }
-
-  const isAnyPR = isMaxWeightPR || is1RMPR || isRepsPR || isTimePR || isDistancePR;
-
-  if (isAnyPR) {
-    confetti({
-      particleCount: 70,
-      spread: 65,
-      origin: { y: 0.72 },
-      colors: ['#d5ee82', '#e4f79f', '#76c5b5', '#f4f4f5'],
-    });
   }
 
   return {
-    isAnyPR,
-    isMaxWeightPR,
-    is1RMPR,
-    isRepsPR,
-    isTimePR,
-    isDistancePR,
-    previousMaxWeight: prevMaxWeight,
-    previous1RM: prevMax1RM,
-    calculated1RM,
+    isAnyPR: Boolean(bestRecord),
+    isMaxWeightPR: newRecords.some((record) => record.metric === 'weight'),
+    is1RMPR: newRecords.some((record) => record.metric === 'estimatedMax'),
+    isRepsPR: newRecords.some((record) => record.metric === 'reps'),
+    isTimePR: newRecords.some((record) => record.metric === 'hold' || record.metric === 'duration'),
+    isDistancePR: newRecords.some((record) => record.metric === 'distance'),
+    previousMaxWeight: evaluation?.previousMaxWeight ?? 0,
+    previous1RM: evaluation?.previous1RM ?? 0,
+    calculated1RM: evaluation?.calculated1RM ?? 0,
     prLabel,
   };
 }

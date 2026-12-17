@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { db, UserSettings } from '../db';
 import { parseAndImportWorkoutCSV, exportWorkoutCSV, CSVImportResult } from '../utils/csvHandler';
 import { todayISO } from '../utils/date';
-import { defaultPlatesFor, formatPlate } from '../utils/plates';
+import { defaultPlatesFor } from '../utils/plates';
+import { changeUnits, convertDistance, convertWeight, formatMeasurement, type UnitChange } from '../utils/units';
+import { exportDataBackup, parseDataBackup, restoreDataBackup, type DataBackup } from '../utils/dataBackup';
 import { useLiveQuery } from 'dexie-react-hooks';
 import {
   Upload,
@@ -29,6 +31,22 @@ import {
   GDRIVE_STATUS_EVENT,
   GoogleDriveStatus,
 } from '../utils/googleDriveBackup';
+
+type Confirmation =
+  | { type: 'units'; change: UnitChange }
+  | { type: 'restore'; backup: DataBackup; filename: string }
+  | { type: 'starter' };
+
+function downloadFile(content: string, type: string, filename: string) {
+  const url = URL.createObjectURL(new Blob([content], { type }));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
 
 function formatAgo(ms: number) {
   const secs = Math.max(0, Math.round((Date.now() - ms) / 1000));
@@ -122,9 +140,9 @@ interface SettingsViewProps {
 }
 
 export const SettingsView: React.FC<SettingsViewProps> = ({
-  weightUnit,
+  weightUnit: appWeightUnit,
   setWeightUnit,
-  distanceUnit,
+  distanceUnit: appDistanceUnit,
   setDistanceUnit,
   defaultTimerSec,
   setDefaultTimerSec,
@@ -132,12 +150,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [isImporting, setIsImporting] = useState(false);
   const settings = useLiveQuery(() => db.userSettings.get('default'));
   const [newPlate, setNewPlate] = useState('');
+  const [barDraft, setBarDraft] = useState<string | null>(null);
+  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
+  const [isApplying, setIsApplying] = useState(false);
+  const [isReadingBackup, setIsReadingBackup] = useState(false);
+  const [dataNotice, setDataNotice] = useState<{ text: string; error?: boolean } | null>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
 
+  const weightUnit = settings?.weightUnit ?? appWeightUnit;
+  const distanceUnit = settings?.distanceUnit ?? appDistanceUnit;
   const unitDefaults = defaultPlatesFor(weightUnit);
-  const availablePlates = settings?.availablePlates?.length
-    ? settings.availablePlates
-    : unitDefaults.plates;
+  const availablePlates = settings?.availablePlates ?? unitDefaults.plates;
   const barWeight = settings?.defaultBarWeight ?? unitDefaults.bar;
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    if (confirmation && dialog && !dialog.open) dialog.showModal();
+    if (!confirmation && dialog?.open) dialog.close();
+  }, [confirmation]);
 
   const updateSettings = async (patch: Partial<UserSettings>) => {
     await db.userSettings.update('default', patch);
@@ -154,6 +184,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       availablePlates: [...availablePlates, value].sort((a, b) => b - a),
     });
     setNewPlate('');
+  };
+
+  const saveBarWeight = async () => {
+    if (barDraft !== null && barDraft.trim() && barDraft !== formatMeasurement(barWeight)) {
+      const value = Number(barDraft);
+      if (Number.isFinite(value) && value >= 0) await updateSettings({ defaultBarWeight: value });
+    }
+    setBarDraft(null);
   };
 
   const removePlate = async (plate: number) => {
@@ -182,43 +220,91 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
   const handleFileUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
+    event.target.value = '';
     if (!file) return;
 
     setIsImporting(true);
     setImportResult(null);
-
-    const reader = new FileReader();
-    reader.onload = async (e) => {
-      const csvText = e.target?.result as string;
-      if (csvText) {
-        const result = await parseAndImportWorkoutCSV(csvText);
-        setImportResult(result);
-      }
+    try {
+      setImportResult(await parseAndImportWorkoutCSV(await file.text()));
+    } catch (error) {
+      setDataNotice({ text: error instanceof Error ? error.message : 'Could not read the CSV.', error: true });
+    } finally {
       setIsImporting(false);
-    };
-    reader.readAsText(file);
+    }
   };
 
   const handleExport = async () => {
-    const csvContent = await exportWorkoutCSV();
-    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.setAttribute('download', `kfit_export_${todayISO()}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+    setDataNotice(null);
+    try {
+      downloadFile(await exportWorkoutCSV(), 'text/csv;charset=utf-8', `kfit_export_${todayISO()}.csv`);
+    } catch {
+      setDataNotice({ text: 'Could not export the CSV.', error: true });
+    }
   };
 
-  const updateUnitSetting = async (unit: 'lbs' | 'kg') => {
-    setWeightUnit(unit);
-    await db.userSettings.update('default', { weightUnit: unit });
+  const handleBackupDownload = async () => {
+    setDataNotice(null);
+    try {
+      downloadFile(await exportDataBackup(), 'application/json', `kfit_backup_${todayISO()}.json`);
+    } catch {
+      setDataNotice({ text: 'Could not download the backup.', error: true });
+    }
   };
 
-  const updateDistanceUnitSetting = async (unit: 'miles' | 'km') => {
-    setDistanceUnit(unit);
-    await db.userSettings.update('default', { distanceUnit: unit });
+  const handleBackupFile = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    event.target.value = '';
+    if (!file) return;
+
+    setIsReadingBackup(true);
+    setDataNotice(null);
+    try {
+      setConfirmation({ type: 'restore', backup: parseDataBackup(await file.text()), filename: file.name });
+    } catch (error) {
+      setDataNotice({ text: error instanceof Error ? error.message : 'Could not read the backup.', error: true });
+    } finally {
+      setIsReadingBackup(false);
+    }
+  };
+
+  const confirmChange = async (mode: 'convert' | 'relabel' = 'convert') => {
+    if (!confirmation || isApplying) return;
+    setIsApplying(true);
+    setDataNotice(null);
+    try {
+      if (confirmation.type === 'units') {
+        const { change } = confirmation;
+        await changeUnits(change, mode);
+        if (change.field === 'weightUnit') setWeightUnit(change.to);
+        else setDistanceUnit(change.to);
+        setDataNotice({ text: `Saved ${change.to} as the ${change.field === 'weightUnit' ? 'weight' : 'distance'} unit.` });
+      } else if (confirmation.type === 'restore') {
+        const restored = await restoreDataBackup(confirmation.backup);
+        setWeightUnit(restored.weightUnit);
+        setDistanceUnit(restored.distanceUnit);
+        setDefaultTimerSec(restored.defaultRestTimerSeconds);
+        setImportResult(null);
+        setDataNotice({ text: 'Backup restored.' });
+      } else {
+        const { importStarterHistory } = await import('../db/starterHistory');
+        const added = await importStarterHistory();
+        setDataNotice({ text: added ? `Added ${added} starter sets.` : 'Starter history is already on this device.' });
+      }
+    } catch (error) {
+      setDataNotice({ text: error instanceof Error ? error.message : 'Could not save the change.', error: true });
+    } finally {
+      setIsApplying(false);
+      setConfirmation(null);
+    }
+  };
+
+  const requestWeightUnit = (to: 'lbs' | 'kg') => {
+    if (to !== weightUnit) setConfirmation({ type: 'units', change: { field: 'weightUnit', from: weightUnit, to } });
+  };
+
+  const requestDistanceUnit = (to: 'miles' | 'km') => {
+    if (to !== distanceUnit) setConfirmation({ type: 'units', change: { field: 'distanceUnit', from: distanceUnit, to } });
   };
 
   const updateTimerSetting = async (sec: number) => {
@@ -232,8 +318,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       await initiateGoogleDriveAuth();
       setGdriveStatus(getStoredGDriveStatus());
       setDriveBackupError(null);
-    } catch (err: any) {
-      setDriveBackupError(err.message || 'Failed to connect Google Drive.');
+    } catch (error) {
+      setDriveBackupError(error instanceof Error ? error.message : 'Failed to connect Google Drive.');
     }
   };
 
@@ -257,16 +343,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const res = await uploadBackupToGoogleDrive();
       setDriveBackupSuccess(`Uploaded ${res.filename} to kfit_backups.`);
       setGdriveStatus(getStoredGDriveStatus());
-    } catch (err: any) {
-      setDriveBackupError(err.message || 'Google Drive backup failed.');
+    } catch (error) {
+      setDriveBackupError(error instanceof Error ? error.message : 'Google Drive backup failed.');
     } finally {
       setIsDriveBackingUp(false);
     }
   };
 
+  const unitChange = confirmation?.type === 'units' ? confirmation.change : null;
+  const example = unitChange?.field === 'weightUnit' ? 100 : 5;
+  const convertedExample = unitChange?.field === 'weightUnit'
+    ? convertWeight(example, unitChange.from, unitChange.to)
+    : unitChange && convertDistance(example, unitChange.from, unitChange.to);
+  const dialogTitle = unitChange
+    ? `Change ${unitChange.field === 'weightUnit' ? 'weight' : 'distance'} unit to ${unitChange.to}?`
+    : confirmation?.type === 'restore' ? 'Restore this backup?' : 'Add starter history?';
+
   return (
     <div className="max-w-3xl mx-auto px-4 py-4 pb-28 space-y-5 animate-fade-in">
       <h1 className="page-title">Settings</h1>
+      {dataNotice && (
+        <p
+          role={dataNotice.error ? 'alert' : 'status'}
+          className={`rounded-lg border px-3 py-2 text-sm ${dataNotice.error
+            ? 'border-red-500/30 bg-red-500/10 text-red-200'
+            : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'}`}
+        >
+          {dataNotice.text}
+        </p>
+      )}
       {/* Preferences Section */}
       <div className="bg-surface border border-edge rounded-xl p-4 space-y-3">
         <div className="flex items-center gap-2.5 pb-2 border-b border-edge">
@@ -283,7 +388,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="flex bg-well p-0.5 rounded-lg border border-edge shrink-0">
             <button
-              onClick={() => updateUnitSetting('lbs')}
+              onClick={() => requestWeightUnit('lbs')}
+              aria-pressed={weightUnit === 'lbs'}
               className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
                 weightUnit === 'lbs'
                   ? 'bg-brand-500 text-zinc-950'
@@ -293,7 +399,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               lbs
             </button>
             <button
-              onClick={() => updateUnitSetting('kg')}
+              onClick={() => requestWeightUnit('kg')}
+              aria-pressed={weightUnit === 'kg'}
               className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
                 weightUnit === 'kg'
                   ? 'bg-brand-500 text-zinc-950'
@@ -314,7 +421,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="flex bg-well p-0.5 rounded-lg border border-edge shrink-0">
             <button
-              onClick={() => updateDistanceUnitSetting('miles')}
+              onClick={() => requestDistanceUnit('miles')}
+              aria-pressed={distanceUnit === 'miles'}
               className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
                 distanceUnit === 'miles'
                   ? 'bg-brand-500 text-zinc-950'
@@ -324,7 +432,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               mi
             </button>
             <button
-              onClick={() => updateDistanceUnitSetting('km')}
+              onClick={() => requestDistanceUnit('km')}
+              aria-pressed={distanceUnit === 'km'}
               className={`px-3 py-1 rounded-md text-xs font-semibold transition ${
                 distanceUnit === 'km'
                   ? 'bg-brand-500 text-zinc-950'
@@ -439,12 +548,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <input
               type="number"
               inputMode="decimal"
-              step="0.5"
+              step="any"
               min="0"
-              value={barWeight}
-              onChange={(e) =>
-                void updateSettings({ defaultBarWeight: parseFloat(e.target.value) || 0 })
-              }
+              value={barDraft ?? formatMeasurement(barWeight)}
+              onChange={(e) => setBarDraft(e.target.value)}
+              onBlur={() => void saveBarWeight()}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') e.currentTarget.blur();
+              }}
               aria-label="Default bar weight"
               className="w-16 bg-well border border-edge focus:border-brand-500 text-zinc-100 font-mono font-semibold text-center py-1.5 rounded-lg text-sm outline-none transition"
             />
@@ -468,10 +579,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <button
                   key={plate}
                   onClick={() => void removePlate(plate)}
-                  aria-label={`Remove ${formatPlate(plate)} ${weightUnit} plate`}
+                  aria-label={`Remove ${formatMeasurement(plate)} ${weightUnit} plate`}
                   className="px-2.5 py-1 rounded-md bg-well border border-edge hover:border-red-500/50 hover:text-red-300 text-zinc-200 font-mono font-semibold text-xs transition"
                 >
-                  {formatPlate(plate)} ×
+                  {formatMeasurement(plate)} ×
                 </button>
               ))
             )}
@@ -643,6 +754,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         )}
       </div>
 
+      <section className="bg-surface border border-edge rounded-xl p-4 space-y-3">
+        <div className="flex items-center gap-2.5 pb-2 border-b border-edge">
+          <Download className="w-4 h-4 text-zinc-400" />
+          <h3 className="text-sm font-semibold text-zinc-100">Full Backup</h3>
+        </div>
+        <p className="text-xs text-zinc-400">
+          Save your workout history, exercise library, favorites, notes, and preferences in one JSON file.
+          You can restore files downloaded from Google Drive here as well.
+        </p>
+        <div className="grid grid-cols-2 gap-2.5">
+          <button
+            type="button"
+            onClick={() => void handleBackupDownload()}
+            className="px-3 py-3 rounded-lg bg-card border border-edge hover:border-brand-500/60 text-zinc-100 font-semibold text-xs transition"
+          >
+            Download backup
+          </button>
+          <label className="relative flex items-center justify-center px-3 py-3 rounded-lg bg-card border border-dashed border-zinc-700 hover:border-brand-500/60 focus-within:border-brand-400 cursor-pointer transition text-zinc-100 font-semibold text-xs">
+            <input
+              type="file"
+              accept=".json,application/json"
+              onChange={(event) => void handleBackupFile(event)}
+              className="absolute inset-0 opacity-0 cursor-pointer"
+              disabled={isReadingBackup || isApplying || isImporting}
+            />
+            {isReadingBackup ? 'Reading backup…' : 'Restore backup'}
+          </label>
+        </div>
+      </section>
+
       {/* CSV Import / Export */}
       <div className="bg-surface border border-edge rounded-xl p-4 space-y-3">
         <div className="flex items-center gap-2.5 pb-2 border-b border-edge">
@@ -657,7 +798,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               accept=".csv"
               onChange={handleFileUpload}
               className="absolute inset-0 opacity-0 cursor-pointer"
-              disabled={isImporting}
+              disabled={isImporting || isApplying || isReadingBackup}
             />
             {isImporting ? (
               <RefreshCw className="w-5 h-5 text-brand-400 animate-spin mb-1.5" />
@@ -667,7 +808,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <span className="font-semibold text-zinc-100 text-xs">
               {isImporting ? 'Importing...' : 'Import CSV'}
             </span>
-            <span className="text-[11px] text-zinc-500 mt-0.5">Select .csv to restore</span>
+            <span className="text-[11px] text-zinc-500 mt-0.5">Add workouts from a .csv</span>
           </label>
 
           <button
@@ -676,7 +817,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           >
             <Download className="w-5 h-5 text-emerald-400 mb-1.5" />
             <span className="font-semibold text-zinc-100 text-xs">Download CSV</span>
-            <span className="text-[11px] text-zinc-500 mt-0.5">Save local backup</span>
+            <span className="text-[11px] text-zinc-500 mt-0.5">Open in a spreadsheet</span>
           </button>
         </div>
 
@@ -713,6 +854,97 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         )}
       </div>
+
+      <section className="bg-surface border border-edge rounded-xl p-4 space-y-3">
+        <h3 className="text-sm font-semibold text-zinc-100">Starter History</h3>
+        <p className="text-xs text-zinc-400">
+          {settings?.hasImportedStarterHistory
+            ? 'Starter workout history has been imported.'
+            : 'Add the bundled workout history to your log. Existing sets stay in place.'}
+        </p>
+        {!settings?.hasImportedStarterHistory && (
+          <button
+            type="button"
+            onClick={() => setConfirmation({ type: 'starter' })}
+            disabled={!settings || isImporting || isApplying || isReadingBackup}
+            className="px-3 py-2 rounded-lg bg-card border border-edge hover:border-brand-500/60 text-zinc-100 font-semibold text-xs transition disabled:opacity-50"
+          >
+            Add starter history
+          </button>
+        )}
+      </section>
+
+      <dialog
+        ref={dialogRef}
+        aria-labelledby="settings-confirmation-title"
+        aria-describedby="settings-confirmation-detail"
+        onCancel={(event) => {
+          event.preventDefault();
+          if (!isApplying) setConfirmation(null);
+        }}
+        className="w-[calc(100%-2rem)] max-w-sm rounded-xl bg-surface border border-edge p-5 text-zinc-100 backdrop:bg-black/70"
+      >
+        <div className="space-y-4">
+          <h3 id="settings-confirmation-title" className="font-semibold">{dialogTitle}</h3>
+          <div id="settings-confirmation-detail" className="space-y-2 text-sm text-zinc-300">
+            {unitChange && (
+              <>
+                <p>
+                  {example} {unitChange.from} becomes {formatMeasurement(convertedExample ?? 0)} {unitChange.to}.
+                  {unitChange.field === 'weightUnit'
+                    ? ' Logged weights, plates, bar weights, and weight increments will all convert.'
+                    : ' All logged distances will convert.'}
+                </p>
+                <p className="text-xs text-zinc-400">Choose “Change label only” if the saved values are already in {unitChange.to}.</p>
+              </>
+            )}
+            {confirmation?.type === 'restore' && (
+              <>
+                <p className="break-words font-medium">{confirmation.filename}</p>
+                <p>
+                  Saved {new Date(confirmation.backup.createdAt).toLocaleDateString()} with{' '}
+                  {confirmation.backup.data.workoutSets.length.toLocaleString()} sets and{' '}
+                  {confirmation.backup.data.exercises.length.toLocaleString()} exercises.
+                </p>
+                <p>Restoring replaces the workout data, exercise library, and preferences on this device.</p>
+              </>
+            )}
+            {confirmation?.type === 'starter' && (
+              <p>Add the bundled workouts to this device. Sets that already occupy the same slot will be skipped.</p>
+            )}
+          </div>
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={() => setConfirmation(null)}
+              disabled={isApplying}
+              className="rounded-lg border border-edge bg-card px-3 py-2 text-xs font-semibold text-zinc-200 hover:border-zinc-500 disabled:opacity-50"
+            >
+              Cancel
+            </button>
+            {unitChange && (
+              <button
+                type="button"
+                onClick={() => void confirmChange('relabel')}
+                disabled={isApplying}
+                className="rounded-lg border border-edge bg-card px-3 py-2 text-xs font-semibold text-zinc-200 hover:border-zinc-500 disabled:opacity-50"
+              >
+                Change label only
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => void confirmChange()}
+              disabled={isApplying}
+              className={`rounded-lg px-3 py-2 text-xs font-semibold text-zinc-950 disabled:opacity-50 ${confirmation?.type === 'restore'
+                ? 'bg-red-400 hover:bg-red-300'
+                : 'bg-brand-500 hover:bg-brand-400'}`}
+            >
+              {isApplying ? 'Working…' : unitChange ? 'Convert values' : confirmation?.type === 'restore' ? 'Replace local data' : 'Add starter history'}
+            </button>
+          </div>
+        </div>
+      </dialog>
 
       {/* Build Info */}
       <div className="text-center py-2 space-y-0.5">

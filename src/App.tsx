@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { initDatabaseDefaults, db } from './db';
 import { Header } from './components/Header';
 import { WorkoutLogView } from './components/WorkoutLogView';
@@ -9,13 +9,20 @@ import { InstallPwaBanner } from './components/InstallPwaBanner';
 import { useRestTimer } from './hooks/useRestTimer';
 import { ensureDriveSessionFresh } from './utils/googleDriveBackup';
 import { todayISO } from './utils/date';
-import { anchorHistory, pushAppState, resetToRootEntry } from './utils/navigation';
+import { anchorHistory, currentEntry, pushAppState, resetToRootEntry, restoreScroll, updateEntry } from './utils/navigation';
+import { WorkoutSummary } from './components/WorkoutSummary';
+import { RepeatWorkout } from './components/RepeatWorkout';
+import { Toast, type ToastMessage } from './components/Toast';
+import { undoRepeat, type CopiedWorkout } from './utils/repeatWorkout';
 import { LogOut } from 'lucide-react';
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<'workout' | 'library' | 'history' | 'settings'>('workout');
-  const [selectedDate, setSelectedDate] = useState<string>(todayISO());
-  const [selectedHistoryExerciseId, setSelectedHistoryExerciseId] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState(() => currentEntry().tab ?? 'workout');
+  const [selectedDate, setSelectedDate] = useState(() => currentEntry().date ?? todayISO());
+  const [selectedHistoryExerciseId, setSelectedHistoryExerciseId] = useState(() => currentEntry().historyExerciseId ?? null);
+  const [sheet, setSheet] = useState(() => currentEntry().sheet);
+  const [notice, setNotice] = useState<ToastMessage | null>(null);
+  const resetDate = useRef<string | null>(null);
   const [goHomeSignal, setGoHomeSignal] = useState(0);
   const [isInExercise, setIsInExercise] = useState(false);
 
@@ -35,6 +42,8 @@ export function App() {
     reset: handleResetTimer,
     addSeconds: handleAddTimerSeconds,
     close: handleCloseTimer,
+    finishedOwner,
+    cancelForOwner,
   } = useRestTimer(defaultTimerSec);
 
   useEffect(() => {
@@ -68,48 +77,83 @@ export function App() {
   }, []);
 
   useEffect(() => {
-    if (!window.history.state) anchorHistory('workout');
-  }, []);
-
-  useEffect(() => {
+    if (!window.history.state || currentEntry().appRoot) anchorHistory('workout', todayISO());
+    window.history.scrollRestoration = 'manual';
     const handlePopState = (e: PopStateEvent) => {
       if (!e.state || e.state.appRoot) {
         setShowExitModal(true);
         return;
       }
-      if (activeTab !== 'workout') {
-        setActiveTab('workout');
-      }
+      const entry = currentEntry();
+      const date = resetDate.current ?? entry.date ?? todayISO();
+      if (resetDate.current) updateEntry({ date, scrollY: 0 });
+      const scrollY = resetDate.current ? 0 : entry.scrollY ?? 0;
+      resetDate.current = null;
+      setShowExitModal(false);
+      setActiveTab(entry.tab ?? 'workout');
+      setSelectedDate(date);
+      setSheet(entry.sheet);
+      if (entry.tab === 'history') setSelectedHistoryExerciseId(entry.historyExerciseId ?? null);
+      requestAnimationFrame(() => restoreScroll(scrollY));
     };
 
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
-  }, [activeTab]);
+  }, []);
 
-  const handleGoToLog = () => {
-    resetToRootEntry();
+  useEffect(() => {
+    if (!notice) return;
+    const timeout = window.setTimeout(() => setNotice(null), 6500);
+    return () => window.clearTimeout(timeout);
+  }, [notice]);
+
+  const selectDate = (date: string) => {
+    updateEntry({ date });
+    setSelectedDate(date);
+    setNotice(null);
+  };
+
+  const goToLog = (date: string) => {
+    if (resetToRootEntry()) resetDate.current = date;
+    else selectDate(date);
     setActiveTab('workout');
     setGoHomeSignal((n) => n + 1);
+    window.scrollTo(0, 0);
   };
 
-  const handleGoHome = () => {
-    handleGoToLog();
-    setSelectedDate(todayISO());
-  };
+  const handleGoToLog = () => goToLog(selectedDate);
 
   const handleSelectTab = (tab: 'workout' | 'library' | 'history' | 'settings') => {
     if (tab === 'workout') {
       handleGoToLog();
       return;
     }
-    pushAppState({ tab });
+    if (activeTab === tab) return;
+    pushAppState({ tab, date: selectedDate, historyExerciseId: selectedHistoryExerciseId });
     setActiveTab(tab);
   };
 
   const handleSelectExerciseHistory = (exerciseId: string) => {
     setSelectedHistoryExerciseId(exerciseId);
-    pushAppState({ tab: 'history' });
+    pushAppState({ tab: 'history', date: selectedDate, historyExerciseId: exerciseId });
     setActiveTab('history');
+  };
+
+  const openSheet = (next: 'repeat' | 'summary') => {
+    if (next === 'summary' && selectedDate === todayISO()) handleCloseTimer();
+    pushAppState({ tab: 'workout', date: selectedDate, sheet: next });
+    setSheet(next);
+  };
+
+  const onRepeated = (copy: CopiedWorkout) => {
+    window.history.back();
+    setNotice({
+      kind: 'undo', id: Date.now(), message: `Added ${copy.length} ${copy.length === 1 ? 'set' : 'sets'}`,
+      onUndo: async () => {
+        const undone = await undoRepeat(copy).catch(() => false);
+        if (!undone) setNotice({ kind: 'info', id: Date.now(), message: 'Workout changed. Kept your sets.' });
+      },
+    });
   };
 
   return (
@@ -120,20 +164,25 @@ export function App() {
         activeTab={activeTab}
         setActiveTab={handleSelectTab}
         selectedDate={selectedDate}
-        setSelectedDate={setSelectedDate}
+        setSelectedDate={selectDate}
         timerSecondsLeft={timerSecondsLeft}
         isTimerActive={isTimerActive}
         hideTimerBar={activeTab === 'workout' && isInExercise}
         onPauseToggleTimer={handlePauseToggleTimer}
         onCloseTimer={handleCloseTimer}
-        onGoHome={handleGoHome}
+        onGoHome={() => goToLog(todayISO())}
       />
 
       <main>
         {activeTab === 'workout' && (
           <WorkoutLogView
             selectedDate={selectedDate}
-            onSelectDate={setSelectedDate}
+            onSelectDate={selectDate}
+            onGoToLog={handleGoToLog}
+            onFinishWorkout={() => openSheet('summary')}
+            onRepeatWorkout={() => openSheet('repeat')}
+            finishedRestOwner={finishedOwner}
+            onCancelRestForOwner={cancelForOwner}
             onStartTimer={handleStartTimer}
             weightUnit={weightUnit}
             distanceUnit={distanceUnit}
@@ -152,6 +201,11 @@ export function App() {
 
         {activeTab === 'library' && (
           <ExerciseLibraryView
+            selectedDate={selectedDate}
+            onOpenExercise={(exerciseId) => {
+              pushAppState({ tab: 'workout', date: selectedDate, subViewType: 'in-exercise', exerciseId });
+              setActiveTab('workout');
+            }}
             weightUnit={weightUnit}
             onSelectExerciseHistory={handleSelectExerciseHistory}
           />
@@ -160,6 +214,15 @@ export function App() {
         {activeTab === 'history' && (
           <HistoryView
             initialExerciseId={selectedHistoryExerciseId}
+            onExerciseChange={(id) => {
+              setSelectedHistoryExerciseId(id);
+              updateEntry({ historyExerciseId: id });
+            }}
+            onOpenDate={(date) => {
+              pushAppState({ tab: 'workout', date });
+              setSelectedDate(date);
+              setActiveTab('workout');
+            }}
             weightUnit={weightUnit}
             distanceUnit={distanceUnit}
           />
@@ -176,6 +239,17 @@ export function App() {
           />
         )}
       </main>
+
+      {sheet === 'repeat' && (
+        <RepeatWorkout date={selectedDate} onClose={() => window.history.back()} onRepeated={onRepeated} />
+      )}
+      {sheet === 'summary' && (
+        <WorkoutSummary date={selectedDate} weightUnit={weightUnit} distanceUnit={distanceUnit}
+          onClose={() => window.history.back()} />
+      )}
+      {activeTab === 'workout' && !isInExercise && !sheet && (
+        <Toast toast={notice} onDismiss={() => setNotice(null)} />
+      )}
 
       {showExitModal && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4 animate-fade-in">
@@ -202,7 +276,7 @@ export function App() {
               <button
                 onClick={() => {
                   setShowExitModal(false);
-                  pushAppState({ tab: 'workout' });
+                  pushAppState({ tab: 'workout', date: selectedDate });
                 }}
                 autoFocus
                 className="flex-1 py-2 rounded-lg bg-brand-500 hover:bg-brand-400 text-zinc-950 font-semibold text-xs transition"
